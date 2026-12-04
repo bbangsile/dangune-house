@@ -82,6 +82,24 @@
     .brand-icon { width: 42px; height: 42px; border-radius: 12px; flex-shrink: 0; }
     .brand-title { font-size: 21px; font-weight: 800; margin: 0; letter-spacing: -0.4px; }
     .brand-sub { font-size: 12px; color: var(--text-muted); margin: 0; }
+    .brand-sub-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .refresh-btn {
+      flex-shrink: 0;
+      width: 22px; height: 22px;
+      display: inline-flex; align-items: center; justify-content: center;
+      padding: 0;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--text-muted);
+      font-size: 12px; line-height: 1;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .refresh-btn:active { transform: scale(0.92); }
+    .refresh-btn.busy { opacity: 0.5; pointer-events: none; }
+    .refresh-btn.busy span { display: inline-block; animation: refresh-spin 0.9s linear infinite; }
+    @keyframes refresh-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
     .me-pill {
       display: inline-flex;
@@ -421,7 +439,10 @@
         <img class="brand-icon" src="./icon-192.png" alt="단구네집" />
         <div>
           <h1 class="brand-title">단구네집</h1>
-          <p class="brand-sub" id="syncBadge">우리 가족 소통 공간</p>
+          <div class="brand-sub-row">
+            <p class="brand-sub" id="syncBadge">우리 가족 소통 공간</p>
+            <button type="button" id="refreshBtn" class="refresh-btn" title="최신 버전으로 새로고침" aria-label="최신 버전으로 새로고침"><span>↻</span></button>
+          </div>
         </div>
       </div>
       <button type="button" id="mePillBtn" class="me-pill" aria-expanded="false">
@@ -548,8 +569,52 @@
   <script>
     (function () {
       if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
+        // iOS 홈 화면 PWA 는 사파리 새로고침 버튼이 없어서, 새 sw 가 잡히면 한 번 자동 새로고침합니다.
+        const AUTO_RELOAD_KEY = 'dangune_sw_autoreload_at';
+        const hadController = Boolean(navigator.serviceWorker.controller);
+        let reloading = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (reloading || !hadController) return; // 첫 설치 때는 새로고침하지 않음
+          const last = Number(sessionStorage.getItem(AUTO_RELOAD_KEY) || 0);
+          if (Date.now() - last < 10000) return; // 방금 새로고침했으면 무한 루프 방지
+          reloading = true;
+          sessionStorage.setItem(AUTO_RELOAD_KEY, String(Date.now()));
+          window.location.reload();
+        });
+        navigator.serviceWorker
+          .register('./sw.js', { updateViaCache: 'none' })
+          .then((reg) => {
+            reg.update().catch(() => {});
+            return navigator.serviceWorker.ready;
+          })
+          .then((reg) => {
+            if (reg && reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+          })
+          .catch(() => {});
       }
+
+      // ↻ 버튼: 캐시를 비우고 최신 sw 를 확인한 뒤 새로고침 (홈 화면 앱에서도 최신 화면 보장)
+      document.getElementById('refreshBtn').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        btn.classList.add('busy');
+        try {
+          if ('caches' in window) {
+            const keys = await caches.keys();
+            await Promise.all(keys.map((k) => caches.delete(k)));
+          }
+          if ('serviceWorker' in navigator) {
+            const reg = await navigator.serviceWorker.getRegistration();
+            if (reg) {
+              if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+              await reg.update().catch(() => {});
+            }
+          }
+        } catch (err) {
+          // 캐시 정리에 실패해도 새로고침은 진행
+        }
+        sessionStorage.removeItem('dangune_sw_autoreload_at');
+        window.location.reload();
+      });
 
       const cfg = window.DANGUNE_CONFIG || {};
       const HAS_SUPABASE = Boolean(cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY);

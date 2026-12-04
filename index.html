@@ -463,6 +463,8 @@
         return text ? JSON.parse(text) : null;
       }
 
+      let isFirstLoad = true;
+
       async function loadAllData() {
         if (HAS_SUPABASE) {
           try {
@@ -490,6 +492,16 @@
           } catch (_) {}
         }
         renderAll();
+        // 처음 방문했거나 저장된 '나'가 없으면 누구인지 먼저 고르게 합니다.
+        // (그냥 첫 번째 구성원으로 두면 배우자 이름으로 글이 올라갈 수 있음)
+        if (isFirstLoad) {
+          isFirstLoad = false;
+          const savedId = localStorage.getItem('dangu_my_id');
+          const hasSaved = state.members.some((m) => m.id === savedId);
+          if (!hasSaved) {
+            document.getElementById('memberPanel').classList.remove('hidden');
+          }
+        }
       }
 
       function saveLocal() {

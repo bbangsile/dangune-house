@@ -329,9 +329,9 @@
     .cal-grid { gap: 3px; }
 
     .cal-cell {
-      position: relative; min-width: 0; aspect-ratio: 1 / 1.08;
+      position: relative; min-width: 0; min-height: 44px; aspect-ratio: 1 / 1.08;
       display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
-      gap: 3px; padding: 5px 0 0;
+      gap: 3px; padding: 5px 0 0; overflow: hidden;
       border: 1.5px solid transparent; border-radius: 12px; background: transparent;
       color: var(--text); font-family: inherit; cursor: pointer;
     }
@@ -339,6 +339,15 @@
     .cal-day { font-size: 13px; font-weight: 700; line-height: 1.15; }
     .cal-cell.is-sun .cal-day { color: var(--danger); }
     .cal-cell.is-sat .cal-day { color: var(--blue); }
+    /* 공휴일은 일요일과 같은 빨간색 계열 (토요일 공휴일도 빨강) */
+    .cal-cell.is-holiday .cal-day { color: var(--danger); }
+    .cal-holiday {
+      display: block; width: 100%; max-width: 100%; padding: 0 2px;
+      font-size: 8.5px; font-weight: 700; line-height: 1.1; letter-spacing: -0.2px;
+      text-align: center; color: var(--danger);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .cal-cell.is-selected .cal-holiday { color: #fff; }
     .cal-dots { display: flex; align-items: center; gap: 2px; height: 6px; }
     .cal-dot { width: 5px; height: 5px; border-radius: 50%; }
     .cal-dot.who-all { background: var(--accent); }
@@ -349,6 +358,12 @@
     .cal-cell.is-selected { background: var(--accent); border-color: var(--accent); }
     .cal-cell.is-selected .cal-day { color: #fff; }
     .cal-cell.is-selected .cal-dot { background: rgba(255, 255, 255, 0.92); }
+    .cal-holiday-badge {
+      display: inline-block; margin-left: 6px; padding: 1px 8px 2px;
+      border-radius: 999px; background: var(--danger); color: #fff;
+      font-size: 11px; font-weight: 700; line-height: 1.35; letter-spacing: -0.2px;
+      vertical-align: 2px; white-space: nowrap;
+    }
 
     .ev-list { display: flex; flex-direction: column; gap: 8px; }
     .ev-item {
@@ -382,6 +397,10 @@
       .event-form-row .event-time-input { flex: 1 1 45%; }
       .event-form-row .event-who-select { flex: 1 1 45%; }
       .event-form-row .primary-btn { flex: 1 1 100%; }
+      .card { padding: 12px; }
+      .cal-grid, .cal-weekdays { gap: 2px; }
+      .cal-cell { gap: 2px; padding-top: 4px; }
+      .cal-holiday { font-size: 8px; padding: 0 1px; }
     }
 
     .panel { margin-bottom: 14px; border: 1.5px solid var(--accent); }
@@ -985,6 +1004,101 @@
 
       const WEEKDAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'];
 
+      // 🎌 한국 법정공휴일 (우주항공청 월력요항·「공휴일에 관한 법률」 기준, 2025~2028)
+      // 설날·추석·부처님오신날은 음력이라 연도별로 확인해 넣었습니다. 'YYYY-MM-DD': '공휴일명'
+      const HOLIDAYS = {
+        // 2025
+        '2025-01-01': '신정',
+        '2025-01-28': '설날 연휴',
+        '2025-01-29': '설날',
+        '2025-01-30': '설날 연휴',
+        '2025-03-01': '삼일절',
+        '2025-03-03': '대체공휴일(삼일절)',
+        '2025-05-05': '어린이날·부처님오신날',
+        '2025-05-06': '대체공휴일(부처님오신날)',
+        '2025-06-06': '현충일',
+        '2025-08-15': '광복절',
+        '2025-10-03': '개천절',
+        '2025-10-05': '추석 연휴',
+        '2025-10-06': '추석',
+        '2025-10-07': '추석 연휴',
+        '2025-10-08': '대체공휴일(추석)',
+        '2025-10-09': '한글날',
+        '2025-12-25': '성탄절',
+        // 2026
+        '2026-01-01': '신정',
+        '2026-02-16': '설날 연휴',
+        '2026-02-17': '설날',
+        '2026-02-18': '설날 연휴',
+        '2026-03-01': '삼일절',
+        '2026-03-02': '대체공휴일(삼일절)',
+        '2026-05-01': '노동절',
+        '2026-05-05': '어린이날',
+        '2026-05-24': '부처님오신날',
+        '2026-05-25': '대체공휴일(부처님오신날)',
+        '2026-06-06': '현충일',
+        '2026-07-17': '제헌절',
+        '2026-08-15': '광복절',
+        '2026-08-17': '대체공휴일(광복절)',
+        '2026-09-24': '추석 연휴',
+        '2026-09-25': '추석',
+        '2026-09-26': '추석 연휴',
+        '2026-10-03': '개천절',
+        '2026-10-05': '대체공휴일(개천절)',
+        '2026-10-09': '한글날',
+        '2026-12-25': '성탄절',
+        // 2027
+        '2027-01-01': '신정',
+        '2027-02-06': '설날 연휴',
+        '2027-02-07': '설날',
+        '2027-02-08': '설날 연휴',
+        '2027-02-09': '대체공휴일(설날)',
+        '2027-03-01': '삼일절',
+        '2027-05-01': '노동절',
+        '2027-05-03': '대체공휴일(노동절)',
+        '2027-05-05': '어린이날',
+        '2027-05-13': '부처님오신날',
+        '2027-06-06': '현충일',
+        '2027-07-17': '제헌절',
+        '2027-07-19': '대체공휴일(제헌절)',
+        '2027-08-15': '광복절',
+        '2027-08-16': '대체공휴일(광복절)',
+        '2027-09-14': '추석 연휴',
+        '2027-09-15': '추석',
+        '2027-09-16': '추석 연휴',
+        '2027-10-03': '개천절',
+        '2027-10-04': '대체공휴일(개천절)',
+        '2027-10-09': '한글날',
+        '2027-10-11': '대체공휴일(한글날)',
+        '2027-12-25': '성탄절',
+        '2027-12-27': '대체공휴일(성탄절)',
+        // 2028
+        '2028-01-01': '신정',
+        '2028-01-26': '설날 연휴',
+        '2028-01-27': '설날',
+        '2028-01-28': '설날 연휴',
+        '2028-03-01': '삼일절',
+        '2028-05-01': '노동절',
+        '2028-05-02': '부처님오신날',
+        '2028-05-05': '어린이날',
+        '2028-06-06': '현충일',
+        '2028-07-17': '제헌절',
+        '2028-08-15': '광복절',
+        '2028-10-02': '추석 연휴',
+        '2028-10-03': '추석·개천절',
+        '2028-10-04': '추석 연휴',
+        '2028-10-05': '대체공휴일(추석)',
+        '2028-10-09': '한글날',
+        '2028-12-25': '성탄절'
+      };
+
+      function holidayName(key) { return HOLIDAYS[key] || ''; }
+
+      // 셀 안에서는 폭이 좁아서 '대체공휴일(삼일절)' → '대체(삼일절)'로 줄여 보여줍니다.
+      function holidayShortName(name) {
+        return String(name || '').replace('대체공휴일(', '대체(');
+      }
+
       function toDateKey(d) {
         return d.getFullYear() + '-' +
           String(d.getMonth() + 1).padStart(2, '0') + '-' +
@@ -1093,11 +1207,20 @@
           if (d.getDay() === 6) btn.classList.add('is-sat');
           if (key === today) btn.classList.add('is-today');
           if (key === selectedDateKey) btn.classList.add('is-selected');
+          const holiday = holidayName(key);
+          if (holiday) btn.classList.add('is-holiday');
 
           const num = document.createElement('span');
           num.className = 'cal-day';
           num.textContent = String(d.getDate());
           btn.appendChild(num);
+
+          if (holiday) {
+            const holidayEl = document.createElement('span');
+            holidayEl.className = 'cal-holiday';
+            holidayEl.textContent = holidayShortName(holiday);
+            btn.appendChild(holidayEl);
+          }
 
           const dots = document.createElement('span');
           dots.className = 'cal-dots';
@@ -1109,7 +1232,9 @@
           btn.appendChild(dots);
 
           btn.setAttribute('aria-label',
-            (d.getMonth() + 1) + '월 ' + d.getDate() + '일, 일정 ' + eventsForDate(key).length + '개');
+            (d.getMonth() + 1) + '월 ' + d.getDate() + '일' +
+            (holiday ? ', ' + holiday : '') +
+            ', 일정 ' + eventsForDate(key).length + '개');
 
           btn.addEventListener('click', () => {
             selectedDateKey = key;
@@ -1189,6 +1314,14 @@
 
         titleEl.textContent = (d.getMonth() + 1) + '월 ' + d.getDate() + '일 (' +
           WEEKDAY_LABELS[d.getDay()] + ')' + (selectedDateKey === todayKey() ? ' · 오늘' : '');
+
+        const dayHoliday = holidayName(selectedDateKey);
+        if (dayHoliday) {
+          const badge = document.createElement('span');
+          badge.className = 'cal-holiday-badge';
+          badge.textContent = dayHoliday;
+          titleEl.appendChild(badge);
+        }
 
         const list = eventsForDate(selectedDateKey);
         countEl.textContent = list.length ? list.length + '개' : '';

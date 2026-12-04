@@ -419,6 +419,28 @@
     .ev-title { font-size: 14.5px; font-weight: 700; word-break: break-word; }
     .ev-meta { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; word-break: break-word; }
 
+    /* ✏️ 일정 수정 */
+    .ev-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+    .edit-btn {
+      border: none; background: transparent; color: var(--text-muted);
+      font-family: inherit; font-size: 14px; line-height: 1;
+      cursor: pointer; padding: 6px 7px; border-radius: 8px;
+    }
+    .edit-btn:active { background: var(--surface); }
+
+    .ev-item.ev-edit {
+      flex-direction: column; align-items: stretch; gap: 8px;
+      padding: 12px; cursor: default;
+    }
+    .ev-edit-label { font-size: 12px; font-weight: 700; color: var(--text-muted); }
+    .ev-edit .input { padding: 9px 11px; border-radius: 12px; }
+    .ev-edit-row { display: flex; gap: 6px; }
+    .ev-edit-row .ev-edit-date { flex: 1 1 auto; min-width: 0; }
+    .ev-edit-row .ev-edit-time { flex: 0 0 112px; }
+    .ev-edit-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+    .ev-edit-actions .primary-btn { padding: 9px 18px; }
+    .ev-edit-actions .muted-btn { padding: 9px 14px; font-size: 13px; }
+
     .event-form {
       margin-top: 12px; padding-top: 12px;
       border-top: 1px dashed var(--border);
@@ -453,7 +475,8 @@
     /* iOS Safari/PWA 는 입력 요소 글자가 16px 미만이면 누를 때 화면을 자동 확대합니다.
        모든 입력 요소는 16px 이상 유지 (나중에 추가되는 요소도 포함) */
     input, textarea, select,
-    .input, .textarea, .emoji-select, .event-time-input, .event-who-select {
+    .input, .textarea, .emoji-select, .event-time-input, .event-who-select,
+    .ev-edit-title, .ev-edit-date, .ev-edit-time, .ev-edit-who {
       font-size: 16px;
     }
   </style>
@@ -669,6 +692,10 @@
       let selectedTag = TAG_OPTIONS[0];
       let pendingDeleteId = null;
       let pendingEventDeleteId = null;
+      // ✏️ 수정 중인 일정 id · 입력 중인 값(동기화로 다시 그려져도 입력이 날아가지 않게 보관)
+      let editingEventId = null;
+      let editingSource = ''; // 'day' | 'upcoming' — 같은 일정이 두 목록에 있을 때 폼은 누른 자리에만
+      let editingDraft = null;
 
       // 📅 캘린더 상태 (월은 0부터 시작)
       let calYear = new Date().getFullYear();
@@ -1337,6 +1364,9 @@
               calMonth = d.getMonth();
             }
             pendingEventDeleteId = null;
+            editingEventId = null;
+            editingSource = '';
+            editingDraft = null;
             renderCalendarTab();
           });
 
@@ -1345,6 +1375,9 @@
       }
 
       function buildEventRow(ev, showDate) {
+        const rowSource = showDate ? 'upcoming' : 'day';
+        if (editingEventId && ev.id === editingEventId && editingSource === rowSource) return buildEventEditForm(ev);
+
         const row = document.createElement('div');
         row.className = 'ev-item ' + whoClass(ev.who) + (showDate ? ' is-pickable' : '');
 
@@ -1372,6 +1405,20 @@
         body.appendChild(title);
         body.appendChild(meta);
 
+        const actions = document.createElement('div');
+        actions.className = 'ev-actions';
+
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.className = 'edit-btn';
+        edit.textContent = '✏️';
+        edit.setAttribute('aria-label', '일정 수정');
+        edit.title = '일정 수정';
+        edit.addEventListener('click', (e) => {
+          e.stopPropagation();
+          startEventEdit(ev, rowSource);
+        });
+
         const del = document.createElement('button');
         del.type = 'button';
         const isConfirm = pendingEventDeleteId === ev.id;
@@ -1390,14 +1437,240 @@
             calYear = d.getFullYear();
             calMonth = d.getMonth();
             pendingEventDeleteId = null;
+            editingEventId = null;
+            editingSource = '';
+            editingDraft = null;
             renderCalendarTab();
           });
         }
 
+        actions.appendChild(edit);
+        actions.appendChild(del);
+
         row.appendChild(timeEl);
         row.appendChild(body);
-        row.appendChild(del);
+        row.appendChild(actions);
         return row;
+      }
+
+      /* ---------- ✏️ 일정 수정 ---------- */
+
+      function startEventEdit(ev, source) {
+        editingEventId = ev.id;
+        editingSource = source || 'day';
+        editingDraft = null;
+        pendingEventDeleteId = null;
+        renderCalendarTab();
+      }
+
+      function cancelEventEdit() {
+        editingEventId = null;
+        editingSource = '';
+        editingDraft = null;
+        renderCalendarTab();
+      }
+
+      function setEditHint(el, text) {
+        if (!el) return;
+        if (text) {
+          el.textContent = text;
+          el.classList.remove('hidden');
+        } else {
+          el.textContent = '';
+          el.classList.add('hidden');
+        }
+      }
+
+      // 일정 카드 자리에 그대로 열리는 인라인 편집 폼 (제목·날짜·시간·대상)
+      function buildEventEditForm(ev) {
+        const draft = (editingDraft && editingDraft.id === ev.id) ? editingDraft : null;
+        const cur = draft || {
+          title: ev.title || '',
+          event_date: ev.event_date || selectedDateKey,
+          event_time: ev.event_time || '',
+          who: ev.who || '같이'
+        };
+
+        const form = document.createElement('form');
+        form.className = 'ev-item ev-edit ' + whoClass(cur.who);
+        form.setAttribute('aria-label', '일정 수정');
+
+        const label = document.createElement('div');
+        label.className = 'ev-edit-label';
+        label.textContent = '✏️ 일정 수정';
+        form.appendChild(label);
+
+        const titleInput = document.createElement('input');
+        titleInput.type = 'text';
+        titleInput.className = 'input ev-edit-title';
+        titleInput.maxLength = 60;
+        titleInput.value = cur.title;
+        titleInput.placeholder = '일정 제목';
+        titleInput.setAttribute('aria-label', '일정 제목');
+        form.appendChild(titleInput);
+
+        const dateRow = document.createElement('div');
+        dateRow.className = 'ev-edit-row';
+
+        const dateInput = document.createElement('input');
+        dateInput.type = 'date';
+        dateInput.className = 'input ev-edit-date';
+        dateInput.value = cur.event_date;
+        dateInput.setAttribute('aria-label', '날짜');
+        dateRow.appendChild(dateInput);
+
+        const timeInput = document.createElement('input');
+        timeInput.type = 'time';
+        timeInput.className = 'input ev-edit-time';
+        timeInput.value = cur.event_time;
+        timeInput.setAttribute('aria-label', '시간 (비우면 종일)');
+        timeInput.title = '비워두면 종일 일정';
+        dateRow.appendChild(timeInput);
+
+        form.appendChild(dateRow);
+
+        const whoSelect = document.createElement('select');
+        whoSelect.className = 'input ev-edit-who';
+        whoSelect.setAttribute('aria-label', '대상');
+
+        const allOpt = document.createElement('option');
+        allOpt.value = '같이';
+        allOpt.textContent = '👨‍👩‍👧 같이';
+        whoSelect.appendChild(allOpt);
+
+        state.members.forEach((m) => {
+          const opt = document.createElement('option');
+          opt.value = m.id;
+          opt.textContent = (m.emoji || '😊') + ' ' + m.name;
+          whoSelect.appendChild(opt);
+        });
+
+        const whoExists = Array.from(whoSelect.options).some((o) => o.value === cur.who);
+        whoSelect.value = whoExists ? cur.who : '같이';
+        form.appendChild(whoSelect);
+
+        const hint = document.createElement('div');
+        hint.className = 'event-hint hidden';
+        form.appendChild(hint);
+
+        const actions = document.createElement('div');
+        actions.className = 'ev-edit-actions';
+
+        const cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.className = 'muted-btn';
+        cancel.textContent = '취소';
+        cancel.addEventListener('click', () => cancelEventEdit());
+
+        const save = document.createElement('button');
+        save.type = 'submit';
+        save.className = 'primary-btn';
+        save.textContent = '저장';
+
+        actions.appendChild(cancel);
+        actions.appendChild(save);
+        form.appendChild(actions);
+
+        // 입력값은 바로 보관해 둡니다. (6초 동기화가 사이에 끼어들어도 이 값으로 되살립니다)
+        const captureDraft = () => {
+          editingDraft = {
+            id: ev.id,
+            title: titleInput.value,
+            event_date: dateInput.value || ev.event_date || selectedDateKey,
+            event_time: timeInput.value || '',
+            who: whoSelect.value || '같이'
+          };
+        };
+        [titleInput, dateInput, timeInput, whoSelect].forEach((el) => {
+          el.addEventListener('input', captureDraft);
+          el.addEventListener('change', captureDraft);
+        });
+
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          captureDraft();
+          const title = titleInput.value.trim();
+          if (!title) {
+            setEditHint(hint, '일정 제목을 적어 주세요.');
+            titleInput.focus();
+            return;
+          }
+          if (!dateInput.value) {
+            setEditHint(hint, '날짜를 골라 주세요.');
+            dateInput.focus();
+            return;
+          }
+          setEditHint(hint, '');
+          saveEventEdit(ev, {
+            title,
+            event_date: dateInput.value,
+            event_time: timeInput.value || '',
+            who: whoSelect.value || '같이'
+          });
+        });
+
+        return form;
+      }
+
+      async function saveEventEdit(ev, values) {
+        const before = {
+          title: ev.title,
+          event_date: ev.event_date,
+          event_time: ev.event_time,
+          who: ev.who
+        };
+        const patch = {
+          title: values.title,
+          event_date: values.event_date,
+          event_time: values.event_time || '',
+          who: values.who || '같이'
+        };
+
+        const prevSelected = selectedDateKey;
+        const prevYear = calYear;
+        const prevMonth = calMonth;
+        const prevSource = editingSource || 'day';
+
+        // 화면은 바로 반영하고, 저장은 서버에 보냅니다.
+        Object.assign(ev, patch);
+        editingEventId = null;
+        editingSource = '';
+        editingDraft = null;
+        pendingEventDeleteId = null;
+        setEventHint('');
+
+        // 날짜를 다른 날로 옮겼으면 그 날짜를 보여줘서 수정 결과가 바로 보이게 합니다.
+        if (patch.event_date !== selectedDateKey) {
+          const d = parseDateKey(patch.event_date);
+          selectedDateKey = patch.event_date;
+          calYear = d.getFullYear();
+          calMonth = d.getMonth();
+        }
+        renderCalendarTab();
+
+        if (HAS_SUPABASE) {
+          try {
+            await sbFetch('family_events?id=eq.' + encodeURIComponent(ev.id), {
+              method: 'PATCH',
+              body: JSON.stringify(patch)
+            });
+            eventsReady = true;
+          } catch (err) {
+            console.error(err);
+            Object.assign(ev, before);
+            selectedDateKey = prevSelected;
+            calYear = prevYear;
+            calMonth = prevMonth;
+            // 입력하던 값은 남겨 두어 바로 다시 저장할 수 있게 합니다.
+            editingEventId = ev.id;
+            editingSource = prevSource;
+            editingDraft = { id: ev.id, title: patch.title, event_date: patch.event_date, event_time: patch.event_time, who: patch.who };
+            renderCalendarTab();
+            setEventHint('일정을 수정하지 못했어요. 잠시 후 다시 시도해 주세요.');
+          }
+        } else {
+          saveLocal();
+        }
       }
 
       function renderDayEvents() {
@@ -1454,6 +1727,7 @@
       }
 
       let calTabSignature = '';
+      let calStructureSignature = '';
 
       function renderCalendarTab() {
         if (!document.getElementById('calGrid')) return;
@@ -1461,12 +1735,20 @@
 
         // 6초마다 도는 동기화로 달력을 통째로 다시 그리면 누르던 손을 놓칠 수 있어서,
         // 보이는 내용이 실제로 바뀌었을 때만 다시 그립니다.
+        const structureSig = [calYear, calMonth, selectedDateKey, todayKey(), whoOptionsSignature, pendingEventDeleteId, editingEventId, editingSource].join('#');
         const eventSig = state.events
           .map((ev) => [ev.id, ev.event_date, ev.event_time, ev.title, ev.who, ev.author_name].join('~'))
           .sort()
           .join('|');
-        const sig = [calYear, calMonth, selectedDateKey, todayKey(), whoOptionsSignature, pendingEventDeleteId, eventSig].join('#');
+        const sig = structureSig + '#' + eventSig;
         if (sig === calTabSignature) return;
+
+        // ✏️ 일정 수정 중에는 다른 기기에서 온 동기화 때문에 편집 폼이 닫히거나
+        // 입력값이 초기화되지 않도록, 화면 구조(달·선택 날짜·수정 대상)가 그대로면
+        // 일정 데이터만 바뀌어도 다시 그리지 않습니다.
+        if (editingEventId && structureSig === calStructureSignature) return;
+
+        calStructureSignature = structureSig;
         calTabSignature = sig;
 
         renderCalendar();
@@ -1476,6 +1758,17 @@
         const d = parseDateKey(selectedDateKey);
         document.getElementById('eventFormLabel').textContent =
           (d.getMonth() + 1) + '월 ' + d.getDate() + '일 (' + WEEKDAY_LABELS[d.getDay()] + ')에 일정 추가';
+
+        // 편집 폼이 실제로 그려지지 못한 경우(목록에서 사라진 일정 등)에 편집 상태가 남아
+        // 동기화 갱신을 막지 않도록 정리합니다.
+        if (editingEventId && !document.querySelector('.ev-edit')) {
+          editingEventId = null;
+          editingSource = '';
+          editingDraft = null;
+          calStructureSignature = '';
+          calTabSignature = '';
+          renderCalendarTab();
+        }
       }
 
       async function deleteEvent(ev) {
@@ -1505,6 +1798,9 @@
         calMonth -= 1;
         if (calMonth < 0) { calMonth = 11; calYear -= 1; }
         pendingEventDeleteId = null;
+        editingEventId = null;
+        editingSource = '';
+        editingDraft = null;
         renderCalendarTab();
       });
 
@@ -1512,6 +1808,9 @@
         calMonth += 1;
         if (calMonth > 11) { calMonth = 0; calYear += 1; }
         pendingEventDeleteId = null;
+        editingEventId = null;
+        editingSource = '';
+        editingDraft = null;
         renderCalendarTab();
       });
 
@@ -1521,6 +1820,9 @@
         calMonth = now.getMonth();
         selectedDateKey = todayKey();
         pendingEventDeleteId = null;
+        editingEventId = null;
+        editingSource = '';
+        editingDraft = null;
         renderCalendarTab();
       });
 

@@ -1227,9 +1227,22 @@
         upcoming.forEach((ev) => listEl.appendChild(buildEventRow(ev, true)));
       }
 
+      let calTabSignature = '';
+
       function renderCalendarTab() {
         if (!document.getElementById('calGrid')) return;
         renderWhoOptions();
+
+        // 6초마다 도는 동기화로 달력을 통째로 다시 그리면 누르던 손을 놓칠 수 있어서,
+        // 보이는 내용이 실제로 바뀌었을 때만 다시 그립니다.
+        const eventSig = state.events
+          .map((ev) => [ev.id, ev.event_date, ev.event_time, ev.title, ev.who, ev.author_name].join('~'))
+          .sort()
+          .join('|');
+        const sig = [calYear, calMonth, selectedDateKey, todayKey(), whoOptionsSignature, pendingEventDeleteId, eventSig].join('#');
+        if (sig === calTabSignature) return;
+        calTabSignature = sig;
+
         renderCalendar();
         renderDayEvents();
         renderUpcoming();

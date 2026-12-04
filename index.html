@@ -1613,11 +1613,14 @@
       }
 
       async function saveEventEdit(ev, values) {
+        // 6초 동기화가 사이에 끼어들면 state.events 의 객체가 새로 들어오므로,
+        // 저장은 지금 목록에 있는 같은 id 의 일정에 반영합니다.
+        const target = state.events.find((x) => x.id === ev.id) || ev;
         const before = {
-          title: ev.title,
-          event_date: ev.event_date,
-          event_time: ev.event_time,
-          who: ev.who
+          title: target.title,
+          event_date: target.event_date,
+          event_time: target.event_time,
+          who: target.who
         };
         const patch = {
           title: values.title,
@@ -1632,7 +1635,7 @@
         const prevSource = editingSource || 'day';
 
         // 화면은 바로 반영하고, 저장은 서버에 보냅니다.
-        Object.assign(ev, patch);
+        Object.assign(target, patch);
         editingEventId = null;
         editingSource = '';
         editingDraft = null;
@@ -1657,7 +1660,7 @@
             eventsReady = true;
           } catch (err) {
             console.error(err);
-            Object.assign(ev, before);
+            Object.assign(target, before);
             selectedDateKey = prevSelected;
             calYear = prevYear;
             calMonth = prevMonth;

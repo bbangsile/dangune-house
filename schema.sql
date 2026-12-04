@@ -28,6 +28,17 @@ create table if not exists family_todos (
   created_at timestamptz not null default now()
 );
 
+-- 📅 공유 캘린더 일정 (hyungoo & danjeong)
+create table if not exists family_events (
+  id text primary key,
+  event_date text not null,              -- 'YYYY-MM-DD'
+  event_time text not null default '',   -- '19:00' 또는 빈 값
+  title text not null,
+  who text not null default '같이',      -- '같이' | 'hyungoo' | 'danjeong'
+  author_name text not null,
+  created_at timestamptz not null default now()
+);
+
 -- 기본 가족 구성원 (hyungoo & danjeong)
 delete from family_members where id in ('hyeongu', 'wife', 'mom', 'dad');
 
@@ -41,10 +52,12 @@ on conflict (id) do update set name = excluded.name, emoji = excluded.emoji;
 alter table family_members enable row level security;
 alter table family_messages enable row level security;
 alter table family_todos enable row level security;
+alter table family_events enable row level security;
 
 drop policy if exists "Allow all on family_members" on family_members;
 drop policy if exists "Allow all on family_messages" on family_messages;
 drop policy if exists "Allow all on family_todos" on family_todos;
+drop policy if exists "Allow all on family_events" on family_events;
 
 -- anon / authenticated 역할에 테이블 접근 권한 부여
 -- (RLS 정책만 있고 GRANT가 없으면 REST API가 401 permission denied 를 돌려줍니다)
@@ -52,7 +65,9 @@ grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on table family_members to anon, authenticated;
 grant select, insert, update, delete on table family_messages to anon, authenticated;
 grant select, insert, update, delete on table family_todos to anon, authenticated;
+grant select, insert, update, delete on table family_events to anon, authenticated;
 
 create policy "Allow all on family_members" on family_members for all using (true) with check (true);
 create policy "Allow all on family_messages" on family_messages for all using (true) with check (true);
 create policy "Allow all on family_todos" on family_todos for all using (true) with check (true);
+create policy "Allow all on family_events" on family_events for all using (true) with check (true);

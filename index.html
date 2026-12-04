@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>단구네집</title>
 
   <!-- PWA & 홈 화면 추가 설정 -->
@@ -57,15 +57,32 @@
     html, body {
       margin: 0;
       padding: 0;
-      background: var(--bg);
+      background-color: var(--bg);
       color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Pretendard', sans-serif;
       line-height: 1.5;
       overflow-x: hidden;
+      /* iOS: 더블탭 확대 지연 제거 · 글자 크기 자동 보정 끄기 */
+      touch-action: manipulation;
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
     }
 
     body {
-      padding: calc(14px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));
+      padding: calc(14px + env(safe-area-inset-top, 0px)) 16px calc(28px + env(safe-area-inset-bottom, 0px));
+    }
+
+    /* 상태바 뒤는 항상 단색(--bg)만 보이도록 불투명 띠로 덮습니다.
+       스크롤해서 올라온 카드가 상태바 반투명 블러에 비쳐 흐려지는 현상 방지 */
+    .status-bar-cover {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: env(safe-area-inset-top, 0px);
+      background-color: var(--bg);
+      z-index: 9999;
+      pointer-events: none;
     }
 
     .app { max-width: 860px; margin: 0 auto; }
@@ -242,7 +259,7 @@
     .textarea {
       width: 100%; min-height: 76px; resize: vertical;
       border: 1px solid var(--border); background: var(--surface-soft); color: var(--text);
-      border-radius: 14px; padding: 12px; font-family: inherit; font-size: 14.5px; outline: none;
+      border-radius: 14px; padding: 12px; font-family: inherit; font-size: 16px; outline: none;
     }
     .textarea:focus { border-color: var(--accent); background: var(--surface); }
     .composer-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
@@ -292,7 +309,7 @@
     .input {
       flex: 1; min-width: 0; border: 1px solid var(--border);
       background: var(--surface-soft); color: var(--text);
-      border-radius: 12px; padding: 10px 12px; font-family: inherit; font-size: 14px; outline: none;
+      border-radius: 12px; padding: 10px 12px; font-family: inherit; font-size: 16px; outline: none;
     }
     .input:focus { border-color: var(--accent); background: var(--surface); }
 
@@ -430,9 +447,17 @@
     }
     .empty-state { text-align: center; padding: 28px 16px; color: var(--text-muted); font-size: 14px; }
     .hidden { display: none !important; }
+
+    /* iOS Safari/PWA 는 입력 요소 글자가 16px 미만이면 누를 때 화면을 자동 확대합니다.
+       모든 입력 요소는 16px 이상 유지 (나중에 추가되는 요소도 포함) */
+    input, textarea, select,
+    .input, .textarea, .emoji-select, .event-time-input, .event-who-select {
+      font-size: 16px;
+    }
   </style>
 </head>
 <body>
+  <div class="status-bar-cover" aria-hidden="true"></div>
   <div class="app">
     <header class="header">
       <div class="brand">

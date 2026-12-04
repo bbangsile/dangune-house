@@ -14,7 +14,7 @@ create table if not exists family_messages (
   author_id text not null,
   author_name text not null,
   author_emoji text not null default '😊',
-  tag text not null default '💬 안부',
+  tag text not null default '💬 한마디',
   body text not null,
   likes jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now()
@@ -28,18 +28,30 @@ create table if not exists family_todos (
   created_at timestamptz not null default now()
 );
 
--- 기본 가족 구성원 (원하는 대로 수정 가능)
+-- 기본 가족 구성원 (hyungoo & danjeong)
+delete from family_members where id in ('hyeongu', 'wife', 'mom', 'dad');
+
 insert into family_members (id, name, emoji, status)
 values
-  ('hyeongu', '현구', '😊', '🏠 집에 있어요'),
-  ('mom', '엄마', '👩', ''),
-  ('dad', '아빠', '👨', '')
-on conflict (id) do nothing;
+  ('hyungoo', 'hyungoo', '😊', '🏠 집에 있어요'),
+  ('danjeong', 'danjeong', '💕', '')
+on conflict (id) do update set name = excluded.name, emoji = excluded.emoji;
 
 -- 누구나 읽고 쓸 수 있도록 RLS 정책 설정 (가족 전용 비공개 URL 사용 시)
 alter table family_members enable row level security;
 alter table family_messages enable row level security;
 alter table family_todos enable row level security;
+
+drop policy if exists "Allow all on family_members" on family_members;
+drop policy if exists "Allow all on family_messages" on family_messages;
+drop policy if exists "Allow all on family_todos" on family_todos;
+
+-- anon / authenticated 역할에 테이블 접근 권한 부여
+-- (RLS 정책만 있고 GRANT가 없으면 REST API가 401 permission denied 를 돌려줍니다)
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table family_members to anon, authenticated;
+grant select, insert, update, delete on table family_messages to anon, authenticated;
+grant select, insert, update, delete on table family_todos to anon, authenticated;
 
 create policy "Allow all on family_members" on family_members for all using (true) with check (true);
 create policy "Allow all on family_messages" on family_messages for all using (true) with check (true);

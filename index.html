@@ -313,7 +313,7 @@
       </div>
       <button type="button" id="mePillBtn" class="me-pill" aria-expanded="false">
         <span id="meEmoji">😊</span>
-        <span id="meName">현구</span>
+        <span id="meName">hyungoo</span>
         <span style="font-size:11px; opacity:0.65;">변경</span>
       </button>
     </header>
@@ -408,9 +408,8 @@
       const TAG_OPTIONS = ['💬 안부', '🍚 저녁', '🏠 귀가', '❤️ 응원'];
 
       const DEFAULT_MEMBERS = [
-        { id: 'hyeongu', name: '현구', emoji: '😊', status: '', status_updated_at: null },
-        { id: 'mom', name: '엄마', emoji: '👩', status: '', status_updated_at: null },
-        { id: 'dad', name: '아빠', emoji: '👨', status: '', status_updated_at: null }
+        { id: 'hyungoo', name: 'hyungoo', emoji: '😊', status: '', status_updated_at: null },
+        { id: 'danjeong', name: 'danjeong', emoji: '💕', status: '', status_updated_at: null }
       ];
 
       let state = {
@@ -431,19 +430,33 @@
         document.getElementById('installBanner').classList.add('hidden');
       });
 
-      document.getElementById('syncBadge').textContent = HAS_SUPABASE
-        ? '가족 실시간 동기화 중'
-        : '체험 모드 (현재 기기 저장)';
+      const SYNC_OK_TEXT = '가족 실시간 동기화 중';
+      const SYNC_ERROR_TEXT = '동기화 연결 오류 · 새로고침 해주세요';
+      const syncBadgeEl = document.getElementById('syncBadge');
+      function setSyncBadge(text) {
+        if (syncBadgeEl) syncBadgeEl.textContent = text;
+      }
+
+      setSyncBadge(HAS_SUPABASE
+        ? '가족 실시간 동기화 연결 중…'
+        : '체험 모드 (현재 기기 저장)');
 
       async function sbFetch(path, options = {}) {
+        const headers = {
+          'apikey': cfg.SUPABASE_ANON_KEY,
+          'Content-Type': 'application/json',
+          ...(options.headers || {})
+        };
+        // 새 형식 공개 키(sb_publishable_...)는 apikey 헤더만으로 인증됩니다.
+        // 이를 Bearer 토큰 자리에 넣으면 JWT 파싱 오류가 나므로,
+        // 예전 JWT 형식 키(eyJ...)일 때만 Authorization 헤더를 붙입니다.
+        if (!cfg.SUPABASE_ANON_KEY.startsWith('sb_')) {
+          headers['Authorization'] = 'Bearer ' + cfg.SUPABASE_ANON_KEY;
+        }
+
         const res = await fetch(cfg.SUPABASE_URL.replace(/\/$/, '') + '/rest/v1/' + path, {
           ...options,
-          headers: {
-            'apikey': cfg.SUPABASE_ANON_KEY,
-            'Authorization': 'Bearer ' + cfg.SUPABASE_ANON_KEY,
-            'Content-Type': 'application/json',
-            ...(options.headers || {})
-          }
+          headers
         });
         if (!res.ok) throw new Error('Supabase error ' + res.status);
         const text = await res.text();
@@ -461,8 +474,10 @@
             state.members = members && members.length ? members : [...DEFAULT_MEMBERS];
             state.messages = messages || [];
             state.todos = todos || [];
+            setSyncBadge(SYNC_OK_TEXT);
           } catch (e) {
             console.error(e);
+            setSyncBadge(SYNC_ERROR_TEXT);
           }
         } else {
           try {

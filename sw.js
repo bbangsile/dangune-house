@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dangune-house-v1';
+const CACHE_NAME = 'dangune-house-v2';
 const ASSETS = [
   './',
   './index.html',

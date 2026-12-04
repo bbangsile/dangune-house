@@ -73,13 +73,15 @@
     }
 
     /* 상태바 뒤는 항상 단색(--bg)만 보이도록 불투명 띠로 덮습니다.
-       스크롤해서 올라온 카드가 상태바 반투명 블러에 비쳐 흐려지는 현상 방지 */
+       iOS 26.1+ / 27 홈 화면 웹앱은 상태바 뒤로 스크롤 내용이 비쳐 블러(흐림)가 생기는데,
+       화면 맨 위에 붙은 불투명 띠가 있으면 그 색으로 상태바가 채워지고 블러가 사라집니다.
+       (safe-area-inset-top 이 0으로 오는 iOS 버전이 있어 최소 12px 은 항상 깔아 둡니다) */
     .status-bar-cover {
       position: fixed;
       top: 0;
       left: 0;
       right: 0;
-      height: env(safe-area-inset-top, 0px);
+      height: max(env(safe-area-inset-top, 0px), 12px);
       background-color: var(--bg);
       z-index: 9999;
       pointer-events: none;

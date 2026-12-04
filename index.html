@@ -1118,7 +1118,6 @@
               calMonth = d.getMonth();
             }
             pendingEventDeleteId = null;
-            setEventHint('');
             renderCalendarTab();
           });
 
@@ -1274,6 +1273,69 @@
           saveLocal();
         }
       }
+
+      document.getElementById('calPrevBtn').addEventListener('click', () => {
+        calMonth -= 1;
+        if (calMonth < 0) { calMonth = 11; calYear -= 1; }
+        pendingEventDeleteId = null;
+        renderCalendarTab();
+      });
+
+      document.getElementById('calNextBtn').addEventListener('click', () => {
+        calMonth += 1;
+        if (calMonth > 11) { calMonth = 0; calYear += 1; }
+        pendingEventDeleteId = null;
+        renderCalendarTab();
+      });
+
+      document.getElementById('calTodayBtn').addEventListener('click', () => {
+        const now = new Date();
+        calYear = now.getFullYear();
+        calMonth = now.getMonth();
+        selectedDateKey = todayKey();
+        pendingEventDeleteId = null;
+        renderCalendarTab();
+      });
+
+      document.getElementById('eventForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const titleInput = document.getElementById('eventTitle');
+        const timeInput = document.getElementById('eventTime');
+        const whoSelect = document.getElementById('eventWho');
+        const title = titleInput.value.trim();
+        if (!title) { titleInput.focus(); return; }
+
+        const me = getCurrentMember();
+        const ev = {
+          id: Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          event_date: selectedDateKey,
+          event_time: timeInput.value || '',
+          title,
+          who: whoSelect.value || '같이',
+          author_name: me.name,
+          created_at: new Date().toISOString()
+        };
+
+        state.events.push(ev);
+        titleInput.value = '';
+        timeInput.value = '';
+        setEventHint('');
+        renderCalendarTab();
+
+        if (HAS_SUPABASE) {
+          try {
+            await sbFetch('family_events', { method: 'POST', body: JSON.stringify(ev) });
+            eventsReady = true;
+          } catch (err) {
+            console.error(err);
+            state.events = state.events.filter((x) => x.id !== ev.id);
+            renderCalendarTab();
+            setEventHint('일정을 저장하지 못했어요. Supabase SQL Editor에서 family_events 생성 SQL을 먼저 실행해 주세요.');
+          }
+        } else {
+          saveLocal();
+        }
+      });
 
       function renderAll() {
         renderHeaderAndPicker();

@@ -8,11 +8,30 @@
 - `config.js` : Supabase 연결 주소와 키를 넣는 파일
 - `schema.sql` : Supabase 데이터베이스 테이블 생성용 SQL
 - `location-setup.sql` : 프로필 전화번호·위치 공유·지도 위치 저장용 SQL (한 번 더 실행)
+- `push-setup.sql` : 🔔 새 소식 알림(Web Push) 구독 저장용 SQL (한 번 더 실행)
+- `supabase/functions/dangune-push/index.ts` : 알림을 대신 보내 주는 Supabase Edge Function 코드
 
 ## 프로필·전화·위치 기능 켜기
 `schema.sql` 을 실행한 뒤, `location-setup.sql` 도 Supabase **SQL Editor** 에 붙여넣고 **Run** 을 한 번 더 눌러 주세요.
 그러면 각자 프로필에서 이름·전화번호·위치 공유를 저장할 수 있고, 📍 위치 탭에 지도가 나옵니다.
 (위치 알림은 아이폰에서 앱이 켜져 있을 때만 동작합니다.)
+
+## 🔔 새 소식 알림 켜기 (앱이 닫혀 있어도 옴)
+한 사람이 소식·상태·장보기·일정을 올리면 상대 폰으로 알림이 갑니다. 준비는 세 단계입니다.
+
+1. **구독 표 만들기** — Supabase → **SQL Editor** → `push-setup.sql` 붙여넣고 **Run**
+2. **보내 줄 함수 배포** (한 번만)
+   - Supabase → **Edge Functions** → **Deploy a new function** → **Via editor**
+   - 이름: `dangune-push`
+   - 기본 코드를 지우고 `supabase/functions/dangune-push/index.ts` 내용을 그대로 붙여넣기 → **Deploy**
+   - 배포된 함수에서 **Enforce JWT verification** 을 **OFF** 로 바꾸기
+3. **폰에서 켜기** — 앱 → 오른쪽 위 이름(설정) → **🔔 새 소식 알림** 켜기
+   - 아이폰은 **홈 화면에 추가한 앱**에서만 켤 수 있습니다(iOS 16.4 이상).
+   - 두 사람 폰에서 각각 켜야 두 사람 모두 알림을 받습니다.
+
+> 알림을 보내는 방식: 글을 쓴 기기가 Supabase 함수에 알림을 요청하고, 함수가 각 폰으로 빈 푸시를 보냅니다.
+> 받는 폰의 서비스워커(`sw.js`)가 Supabase에서 최신 내용을 읽어 알림 문구를 만듭니다.
+> (브라우저에서 푸시 서버로 직접 쏘는 방식은 애플·구글이 CORS로 막아 두어 아이폰에서 동작하지 않습니다)
 
 ## 무료로 인터넷에 올리고 가족과 쓰는 방법 (약 5분)
 

@@ -536,6 +536,7 @@
 
     .who-am-i { margin-bottom: 4px; }
     .who-am-i .member-picker-grid { margin-bottom: 0; }
+    .sheet .input { width: 100%; }
     .identity-details { margin-top: 18px; border-top: 1px dashed var(--border); padding-top: 12px; }
     .identity-details summary { font-size: 12.5px; font-weight: 700; color: var(--text-muted); cursor: pointer; padding: 4px 0; }
     .identity-details .add-member-row { margin-top: 10px; }
@@ -3112,7 +3113,7 @@
         if (tab === 'calendar') renderCalendarTab();
         if (tab === 'location') {
           startGeoWatch();
-          loadLocations(false);
+          loadLocations(false).then(() => renderLocationTab(false));
           renderLocationTab(true);
           initMap().then(() => {
             if (locMap) locMap.invalidateSize();

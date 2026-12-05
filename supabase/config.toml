@@ -1,0 +1,4 @@
+project_id = "vjwdztacrbseppvrsgvw"
+
+[functions.dangune-push]
+verify_jwt = false

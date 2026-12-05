@@ -7,6 +7,12 @@
 - `manifest.webmanifest`, `sw.js`, `icon-*.png`, `apple-touch-icon.png` : 홈 화면 추가(앱 아이콘·전체화면) 설정
 - `config.js` : Supabase 연결 주소와 키를 넣는 파일
 - `schema.sql` : Supabase 데이터베이스 테이블 생성용 SQL
+- `location-setup.sql` : 프로필 전화번호·위치 공유·지도 위치 저장용 SQL (한 번 더 실행)
+
+## 프로필·전화·위치 기능 켜기
+`schema.sql` 을 실행한 뒤, `location-setup.sql` 도 Supabase **SQL Editor** 에 붙여넣고 **Run** 을 한 번 더 눌러 주세요.
+그러면 각자 프로필에서 이름·전화번호·위치 공유를 저장할 수 있고, 📍 위치 탭에 지도가 나옵니다.
+(위치 알림은 아이폰에서 앱이 켜져 있을 때만 동작합니다.)
 
 ## 무료로 인터넷에 올리고 가족과 쓰는 방법 (약 5분)
 

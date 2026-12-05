@@ -2209,7 +2209,8 @@
 
       const NEAR_COOLDOWN_MS = 30 * 60 * 1000;
       const LOC_STALE_MS = 10 * 60 * 1000;
-      const LOC_PUSH_INTERVAL_MS = 25000;
+      const LOC_PUSH_INTERVAL_MS = 5000;   // 내 위치를 서버에 올리는 최소 간격 (5초)
+      const LOC_PUSH_MIN_GAP_MS = 2000;    // 10m 이상 움직였을 때는 바로 올리되, 이보다 자주는 올리지 않음 (GPS 흔들림 대비)
       const NEAR_RADIUS_CHOICES = [500, 1000, 2000];
 
       let myPos = null;              // 이 기기에서 확인한 내 위치 { lat, lng, accuracy, ts }
@@ -2910,9 +2911,9 @@
         geoPermission = 'requesting';
         try {
           geoWatchId = navigator.geolocation.watchPosition(handleGeoPosition, handleGeoError, {
-            enableHighAccuracy: false,
-            maximumAge: 20000,
-            timeout: 25000
+            enableHighAccuracy: true,
+            maximumAge: 3000,
+            timeout: 15000
           });
         } catch (e) {
           geoPermission = 'error';
@@ -2934,7 +2935,7 @@
         startGeoWatch();
         if (!wasDenied && geoSupported()) {
           navigator.geolocation.getCurrentPosition(handleGeoPosition, handleGeoError, {
-            enableHighAccuracy: false, maximumAge: 0, timeout: 20000
+            enableHighAccuracy: true, maximumAge: 0, timeout: 15000
           });
         }
         showToast(wasDenied
@@ -3043,7 +3044,9 @@
         if (!me || !me.share_location) return;
         const now = Date.now();
         const moved = lastPush.lat == null ? Infinity : distanceMeters(myPos, lastPush);
-        if (!force && now - lastPush.ts < LOC_PUSH_INTERVAL_MS && moved < 60) return;
+        // 5초가 지났거나, 10m 이상 움직였으면 바로 올립니다. (단, 너무 잦은 전송은 막습니다)
+        if (!force && now - lastPush.ts < LOC_PUSH_INTERVAL_MS && moved < 10) return;
+        if (!force && lastPush.ts && now - lastPush.ts < LOC_PUSH_MIN_GAP_MS) return;
 
         lastPush = { ts: now, lat: myPos.lat, lng: myPos.lng };
         const row = {
@@ -3618,14 +3621,14 @@
         renderLocationTab(true);
       });
 
-      // 30초마다: 상대의 마지막 위치를 새로 받아오고, 내 위치가 오래됐으면 한 번 더 확인한 뒤
+      // 5초마다: 상대의 마지막 위치를 새로 받아오고, 내 위치가 오래됐으면 한 번 더 확인한 뒤
       // 설정한 거리 안으로 들어왔는지 계산합니다. (아이폰은 앱이 켜져 있을 때만 동작)
       setInterval(() => {
         if (document.hidden) return;
-        if (geoSupported() && geoWatchId !== null && (!myPos || Date.now() - myPos.ts > 60000)) {
+        if (geoSupported() && geoWatchId !== null && (!myPos || Date.now() - myPos.ts > 10000)) {
           try {
             navigator.geolocation.getCurrentPosition(handleGeoPosition, handleGeoError, {
-              enableHighAccuracy: false, maximumAge: 20000, timeout: 20000
+              enableHighAccuracy: true, maximumAge: 3000, timeout: 15000
             });
           } catch (_) {}
         }
@@ -3633,7 +3636,7 @@
           checkProximity();
           renderLocationTab(false);
         });
-      }, 30000);
+      }, 5000);
 
       // 백그라운드에서 돌아오면 위치를 바로 새로 받아옵니다.
       document.addEventListener('visibilitychange', () => {

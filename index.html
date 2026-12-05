@@ -883,18 +883,35 @@
 
   <script>
     (function () {
+      // 한 번만 이동합니다.
+      // 예전에는 ↻ 버튼이 직접 reload() 를 하고 controllerchange 도 reload() 를 해서
+      // 두 번 리로드가 겹쳤고, iOS 홈 화면 앱에서는 그 순간 하얀 화면에 멈췄습니다.
+      const AUTO_RELOAD_KEY = 'dangune_sw_autoreload_at';
+      const RELOAD_GUARD_MS = 10000;
+      let reloading = false;
+
+      function softReload(url) {
+        if (reloading) return;
+        reloading = true;
+        sessionStorage.setItem(AUTO_RELOAD_KEY, String(Date.now()));
+        // iOS 홈 화면 앱에서는 지금 주소를 그대로 reload() 하면 캐시 지운 직후 빈 화면에 머물 수 있어서,
+        // 주소에 버전을 붙여 새 문서로 이동합니다. (한 번만)
+        const target = url || (window.location.origin + window.location.pathname + '?v=' + Date.now());
+        try {
+          window.location.replace(target);
+        } catch (err) {
+          window.location.href = target;
+        }
+      }
+
       if ('serviceWorker' in navigator) {
         // iOS 홈 화면 PWA 는 사파리 새로고침 버튼이 없어서, 새 sw 가 잡히면 한 번 자동 새로고침합니다.
-        const AUTO_RELOAD_KEY = 'dangune_sw_autoreload_at';
         const hadController = Boolean(navigator.serviceWorker.controller);
-        let reloading = false;
         navigator.serviceWorker.addEventListener('controllerchange', () => {
           if (reloading || !hadController) return; // 첫 설치 때는 새로고침하지 않음
           const last = Number(sessionStorage.getItem(AUTO_RELOAD_KEY) || 0);
-          if (Date.now() - last < 10000) return; // 방금 새로고침했으면 무한 루프 방지
-          reloading = true;
-          sessionStorage.setItem(AUTO_RELOAD_KEY, String(Date.now()));
-          window.location.reload();
+          if (Date.now() - last < RELOAD_GUARD_MS) return; // 방금 새로고침했으면 무한 루프 방지
+          softReload(null);
         });
         navigator.serviceWorker
           .register('./sw.js', { updateViaCache: 'none' })
@@ -908,15 +925,24 @@
           .catch(() => {});
       }
 
-      // ↻ 버튼: 캐시를 비우고 최신 sw 를 확인한 뒤 새로고침 (홈 화면 앱에서도 최신 화면 보장)
+      // ↻ 버튼: 새 화면을 네트워크에서 먼저 확인한 뒤, 주소에 버전을 붙여 한 번만 이동합니다.
+      // (캐시를 미리 다 지우거나 서비스워커를 unregister 하면 iOS PWA 에서 하얀 화면이 생깁니다)
       document.getElementById('refreshBtn').addEventListener('click', async (e) => {
         const btn = e.currentTarget;
+        if (btn.classList.contains('busy')) return;
         btn.classList.add('busy');
+        const baseUrl = window.location.href.split('#')[0].split('?')[0];
+        const version = String(Date.now());
         try {
-          if ('caches' in window) {
-            const keys = await caches.keys();
-            await Promise.all(keys.map((k) => caches.delete(k)));
+          // 1) 새 화면이 실제로 있는지 먼저 확인 (캐시가 아니라 서버에서)
+          //    오프라인인데 캐시를 지우면 그릴 것이 아무것도 없어 하얀 화면이 됩니다.
+          const probe = await fetch(baseUrl + '?v=' + version, { cache: 'no-store' }).catch(() => null);
+          if (!probe || !probe.ok) {
+            showToast('인터넷이 연결되면 새로고침할 수 있어요');
+            btn.classList.remove('busy');
+            return;
           }
+          // 2) 서비스워커는 업데이트만 확인합니다. (캐시 삭제·해지 없음)
           if ('serviceWorker' in navigator) {
             const reg = await navigator.serviceWorker.getRegistration();
             if (reg) {
@@ -925,10 +951,9 @@
             }
           }
         } catch (err) {
-          // 캐시 정리에 실패해도 새로고침은 진행
+          // 확인에 실패해도 화면 이동은 시도합니다. (캐시는 그대로 두었으므로 하얀 화면이 되지 않음)
         }
-        sessionStorage.removeItem('dangune_sw_autoreload_at');
-        window.location.reload();
+        softReload(baseUrl + '?v=' + version);
       });
 
       const cfg = window.DANGUNE_CONFIG || {};

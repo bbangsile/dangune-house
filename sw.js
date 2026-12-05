@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dangune-house-v11';
+const CACHE_NAME = 'dangune-house-v12';
 
 // config.js 를 그대로 읽어서 Supabase 주소/키를 앱과 똑같이 씁니다.
 // (config.js 는 window 대신 self 에도 값을 넣어 두기 때문에 워커에서도 읽힙니다)
@@ -19,8 +19,12 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (event) => {
+  // 한 파일만 실패해도 설치 전체가 실패하면, 캐시 없는 워커가 남아 하얀 화면이 될 수 있습니다.
+  // 파일별로 따로 받아 두고, 실패한 파일은 다음 요청 때 네트워크로 채웁니다.
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
+    caches.open(CACHE_NAME)
+      .then((cache) => Promise.all(ASSETS.map((path) => cache.add(path).catch(() => null))))
+      .catch(() => null)
   );
   self.skipWaiting();
 });
@@ -38,19 +42,37 @@ self.addEventListener('activate', (event) => {
 // 그냥 fetch(request) 하면 iOS PWA 에서 최대 10분 동안 예전 index.html 이 그대로 나옵니다.
 // 같은 출처(앱 셸) 요청은 cache: 'no-cache' 로 서버에 매번 새로 물어보고,
 // 성공한 응답으로 캐시를 갱신한 뒤, 오프라인일 때만 캐시로 대신 답합니다.
+const NETWORK_TIMEOUT_MS = 7000;
+
+function networkTimeout(ms) {
+  return new Promise((resolve) => setTimeout(() => resolve(null), ms));
+}
+
+// 네트워크가 느리거나 끊겨서 영원히 기다리면 앱이 하얀 화면으로 남습니다.
+// 그래서 일정 시간 안에 답이 없으면 캐시로 대신 답합니다.
 async function networkFirst(request) {
   const cache = await caches.open(CACHE_NAME);
+  const cached = () => cache.match(request, { ignoreSearch: true });
   try {
-    const response = await fetch(request, { cache: 'no-cache' });
+    const response = await Promise.race([
+      fetch(request, { cache: 'no-cache' }),
+      networkTimeout(NETWORK_TIMEOUT_MS)
+    ]);
+    if (!response) {
+      const fromCache = await cached();
+      if (fromCache) return fromCache;
+      throw new Error('network timeout');
+    }
     if (response && response.ok && response.type !== 'opaque') {
       cache.put(request, response.clone()).catch(() => {});
     }
     return response;
   } catch (err) {
-    const cached = await cache.match(request, { ignoreSearch: true });
-    if (cached) return cached;
+    const fromCache = await cached();
+    if (fromCache) return fromCache;
     if (request.mode === 'navigate') {
-      const shell = (await cache.match('./index.html')) || (await cache.match('./'));
+      const shell = (await cache.match('./index.html', { ignoreSearch: true })) ||
+        (await cache.match('./', { ignoreSearch: true }));
       if (shell) return shell;
     }
     throw err;

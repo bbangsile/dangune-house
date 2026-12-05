@@ -64,7 +64,8 @@ async function networkFirst(request) {
       throw new Error('network timeout');
     }
     if (response && response.ok && response.type !== 'opaque') {
-      cache.put(request, response.clone()).catch(() => {});
+      // 새로고침 버튼이 붙이는 ?v=... 주소는 캐시에 쌓지 않습니다. (같은 파일이 계속 늘어남)
+      if (!new URL(request.url).search) cache.put(request, response.clone()).catch(() => {});
     }
     return response;
   } catch (err) {

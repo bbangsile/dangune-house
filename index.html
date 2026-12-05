@@ -230,9 +230,10 @@
       display: grid; place-items: center; font-size: 18px; flex-shrink: 0;
     }
     .member-name { font-weight: 700; font-size: 14px; }
+    .member-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 3px; }
     .member-status-text { font-size: 11.5px; color: var(--text-muted); }
     .status-badge {
-      font-size: 12px; font-weight: 600; padding: 5px 10px;
+      font-size: 11.5px; font-weight: 600; padding: 3px 9px;
       border-radius: 999px; background: var(--surface);
       border: 1px solid var(--border); white-space: nowrap; flex-shrink: 0;
     }
@@ -1144,26 +1145,31 @@
           avatar.textContent = m.emoji || '😊';
 
           const textWrap = document.createElement('div');
+          textWrap.className = 'member-text';
           const nameEl = document.createElement('div');
           nameEl.className = 'member-name';
           nameEl.textContent = m.name + (m.id === me.id ? ' (나)' : '');
-
-          const timeEl = document.createElement('div');
-          timeEl.className = 'member-status-text';
-          timeEl.textContent = m.status ? (formatTime(m.status_updated_at) + ' 업데이트') : '아직 상태 없음';
-
-          textWrap.appendChild(nameEl);
-          textWrap.appendChild(timeEl);
-          info.appendChild(avatar);
-          info.appendChild(textWrap);
 
           const badge = document.createElement('span');
           badge.className = 'status-badge';
           badge.textContent = m.status || '—';
 
+          const timeEl = document.createElement('span');
+          timeEl.className = 'member-status-text';
+          timeEl.textContent = m.status ? (formatTime(m.status_updated_at) + ' 업데이트') : '아직 상태 없음';
+
+          const line = document.createElement('div');
+          line.className = 'member-line';
+          line.appendChild(badge);
+          line.appendChild(timeEl);
+
+          textWrap.appendChild(nameEl);
+          textWrap.appendChild(line);
+          info.appendChild(avatar);
+          info.appendChild(textWrap);
+
           const right = document.createElement('div');
           right.className = 'member-right';
-          right.appendChild(badge);
 
           if (m.id !== me.id) {
             const callBtn = document.createElement('button');
@@ -2201,7 +2207,10 @@
       function displayPhone(stored) {
         const v = String(stored || '').replace(/[^\d+]/g, '');
         if (!v) return '';
-        if (/^\+8210\d{8}$/.test(v)) return '010-' + v.slice(4, 8) + '-' + v.slice(8);
+        if (/^\+8210\d{8}$/.test(v)) {
+          const d = '0' + v.slice(3);          // 01071609202
+          return d.slice(0, 3) + '-' + d.slice(3, 7) + '-' + d.slice(7);
+        }
         if (/^\+82/.test(v)) return '0' + v.slice(3);
         return v;
       }
@@ -2961,7 +2970,8 @@
           if (!isMe && !m.share_location) {
             timeEl.textContent = '위치 공유 꺼짐';
           } else if (!loc) {
-            timeEl.textContent = (isMe && me.share_location) ? '내 위치 확인 중…' : '아직 위치 없음';
+            if (isMe) timeEl.textContent = me.share_location ? '내 위치 확인 중…' : '위치 공유 꺼짐';
+            else timeEl.textContent = '아직 위치 없음';
           } else {
             timeEl.textContent = formatAgo(loc) + ' 마지막 위치';
             if (!locIsFresh(loc)) timeEl.classList.add('stale');

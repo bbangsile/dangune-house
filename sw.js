@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dangune-house-v14';
+const CACHE_NAME = 'dangune-house-v15';
 
 // config.js 를 그대로 읽어서 Supabase 주소/키를 앱과 똑같이 씁니다.
 // (config.js 는 window 대신 self 에도 값을 넣어 두기 때문에 워커에서도 읽힙니다)
@@ -222,6 +222,39 @@ function buildPushSummary(data, nowMs) {
   return { title: newest.title, body: newest.body };
 }
 
+// 🗓 내일 일정 미리 알림 — 한국 시간(Asia/Seoul, UTC+9) 기준 날짜
+// 서버·폰 시간대와 상관없이 항상 한국 날짜로 '내일'을 계산합니다.
+const SEOUL_UTC_OFFSET_MS = 9 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function seoulDateKey(offsetDays, nowMs) {
+  const now = typeof nowMs === 'number' ? nowMs : Date.now();
+  const shifted = new Date(now + SEOUL_UTC_OFFSET_MS + (offsetDays || 0) * DAY_MS);
+  const y = shifted.getUTCFullYear();
+  const m = String(shifted.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(shifted.getUTCDate()).padStart(2, '0');
+  return y + '-' + m + '-' + d;
+}
+
+// 일정 한 건을 "제목 (09:10)" / "제목 (종일)" 형태로 만듭니다.
+function eventLine(ev) {
+  const title = clipText(ev && ev.title, 50) || '일정';
+  const hm = String((ev && ev.event_time) || '').trim();
+  return title + ' (' + (hm || '종일') + ')';
+}
+
+// 내일 일정 요약: 1건이면 그대로, 2건 이상이면
+// "첫 일정 외 N건: 둘째 일정"으로 한눈에 들어오게 정리합니다.
+function buildTomorrowSummary(events) {
+  const list = (events || []).filter((ev) => ev && clipText(ev.title, 50));
+  if (!list.length) return null;
+  const lines = list.map(eventLine);
+  const body = lines.length === 1
+    ? lines[0]
+    : lines[0] + ' 외 ' + (lines.length - 1) + '건: ' + lines[1];
+  return { title: '📅 내일 일정', body: clipText(body, 90) };
+}
+
 async function fetchPushSummary() {
   const { base, key } = sbConfig();
   if (!base || !key) return null;
@@ -238,7 +271,18 @@ async function fetchPushSummary() {
     get('family_members?select=name,emoji,status,status_updated_at')
   ]);
 
-  return buildPushSummary({ messages, todos, events, members }, Date.now());
+  // 1) 최근 15분 안에 올라온 새 소식이 있으면 그 소식으로 알립니다.
+  const recent = buildPushSummary({ messages, todos, events, members }, Date.now());
+  if (recent) return recent;
+
+  // 2) 없으면(예: 매일 저녁 8시 '내일 일정 미리 알림' 푸시) 내일 일정으로 알립니다.
+  //    family_events 에는 target_member 컬럼이 없어(있으면 400) 제목·날짜·시간만 읽습니다.
+  const tomorrow = seoulDateKey(1);
+  const tomorrowEvents = await get(
+    'family_events?select=title,event_date,event_time&event_date=eq.' + encodeURIComponent(tomorrow) +
+    '&order=event_time.asc.nullslast,created_at.asc'
+  );
+  return buildTomorrowSummary(tomorrowEvents);
 }
 
 function withTimeout(promise, ms) {

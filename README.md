@@ -9,12 +9,17 @@
 - `schema.sql` : Supabase 데이터베이스 테이블 생성용 SQL
 - `location-setup.sql` : 프로필 전화번호·위치 공유·지도 위치 저장용 SQL (한 번 더 실행)
 - `push-setup.sql` : 🔔 새 소식 알림(Web Push) 구독 저장용 SQL (한 번 더 실행)
+- `comments-setup.sql` : 💬 소식 댓글 저장용 SQL (한 번 더 실행)
 - `supabase/functions/dangune-push/index.ts` : 알림을 대신 보내 주는 Supabase Edge Function 코드
 
 ## 프로필·전화·위치 기능 켜기
 `schema.sql` 을 실행한 뒤, `location-setup.sql` 도 Supabase **SQL Editor** 에 붙여넣고 **Run** 을 한 번 더 눌러 주세요.
 그러면 각자 프로필에서 이름·전화번호·위치 공유를 저장할 수 있고, 📍 위치 탭에 지도가 나옵니다.
 (위치 알림은 아이폰에서 앱이 켜져 있을 때만 동작합니다.)
+
+## 💬 소식 댓글 켜기
+소식 카드마다 `💬 댓글` 버튼이 있어 답글을 달 수 있습니다. 댓글을 실제로 저장하려면 Supabase → **SQL Editor** → `comments-setup.sql` 내용을 붙여넣고 **Run** 을 한 번만 누르면 됩니다.
+(SQL을 실행하기 전에도 앱은 그대로 동작하고, 댓글 창에 안내 문구만 보입니다.)
 
 ## 🔔 새 소식 알림 켜기 (앱이 닫혀 있어도 옴)
 한 사람이 소식·상태·장보기·일정을 올리면 상대 폰으로 알림이 갑니다. 준비는 세 단계입니다.

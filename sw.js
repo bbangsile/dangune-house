@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dangune-house-v16';
+const CACHE_NAME = 'dangune-house-v17';
 
 // config.js 를 그대로 읽어서 Supabase 주소/키를 앱과 똑같이 씁니다.
 // (config.js 는 window 대신 self 에도 값을 넣어 두기 때문에 워커에서도 읽힙니다)
@@ -175,6 +175,7 @@ function buildPushSummary(data, nowMs) {
   const todos = (data && data.todos) || [];
   const events = (data && data.events) || [];
   const members = (data && data.members) || [];
+  const comments = (data && data.comments) || [];
 
   const candidates = [];
 
@@ -192,6 +193,16 @@ function buildPushSummary(data, nowMs) {
       at: timeOf(t.created_at),
       title: '🛒 장보기 · 부탁',
       body: clipText(t.text, 90) + (t.author_name ? ' (' + t.author_name + ')' : '')
+    });
+  });
+
+  // 💬 소식에 달린 새 댓글 (테이블이 없으면 comments 가 null/빈 배열이라 그냥 건너뜁니다)
+  comments.forEach((c) => {
+    if (!c) return;
+    candidates.push({
+      at: timeOf(c.created_at),
+      title: '💬 댓글 · ' + (c.author_name || '가족'),
+      body: clipText(c.content, 90)
     });
   });
 
@@ -264,15 +275,17 @@ async function fetchPushSummary() {
       .then((res) => (res.ok ? res.json() : null))
       .catch(() => null);
 
-  const [messages, todos, events, members] = await Promise.all([
+  // 댓글 조회는 테이블이 아직 없을 때(404)도 에러 없이 null 로 돌아옵니다. (get 이 실패를 삼킵니다)
+  const [messages, todos, events, members, comments] = await Promise.all([
     get('family_messages?select=author_name,author_emoji,body,tag,created_at&order=created_at.desc&limit=1'),
     get('family_todos?select=text,author_name,done,created_at&order=created_at.desc&limit=2'),
     get('family_events?select=title,event_date,event_time,author_name,created_at&order=created_at.desc&limit=1'),
-    get('family_members?select=name,emoji,status,status_updated_at')
+    get('family_members?select=name,emoji,status,status_updated_at'),
+    get('family_comments?select=author_name,content,created_at&order=created_at.desc&limit=2')
   ]);
 
   // 1) 최근 15분 안에 올라온 새 소식이 있으면 그 소식으로 알립니다.
-  const recent = buildPushSummary({ messages, todos, events, members }, Date.now());
+  const recent = buildPushSummary({ messages, todos, events, members, comments }, Date.now());
   if (recent) return recent;
 
   // 2) 없으면(예: 매일 저녁 8시 '내일 일정 미리 알림' 푸시) 내일 일정으로 알립니다.

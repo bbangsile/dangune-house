@@ -305,6 +305,7 @@
     .msg-time { font-size: 11.5px; color: var(--text-muted); }
     .msg-body { font-size: 15px; margin: 0 0 10px 0; white-space: pre-wrap; word-break: break-word; }
     .msg-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .msg-actions-left { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
     .like-btn {
       display: inline-flex; align-items: center; gap: 5px;
@@ -319,6 +320,40 @@
       font-family: inherit; font-size: 12px; cursor: pointer; padding: 4px 8px; border-radius: 8px;
     }
     .del-btn.confirm { background: var(--danger); color: #fff; font-weight: 600; }
+
+    /* 💬 소식 댓글 */
+    .comment-btn.open { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+    .comment-box { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); }
+    .comment-box.hidden { display: none; }
+    .comment-list { display: flex; flex-direction: column; gap: 7px; }
+    .comment-item { background: var(--surface-soft); border-radius: 12px; padding: 8px 10px; }
+    .comment-head { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; }
+    .comment-author { font-size: 12.5px; font-weight: 700; }
+    .comment-time { font-size: 11px; color: var(--text-muted); }
+    .comment-del {
+      margin-left: auto; border: none; background: transparent; color: var(--text-muted);
+      font-family: inherit; font-size: 13px; line-height: 1; padding: 2px 6px;
+      border-radius: 6px; cursor: pointer;
+    }
+    .comment-del.confirm { background: var(--danger); color: #fff; font-weight: 700; }
+    .comment-text { font-size: 14px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+    .comment-empty { font-size: 12.5px; color: var(--text-muted); padding: 2px 2px 0; }
+    .comment-form { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+    .comment-input {
+      flex: 1; min-width: 0; border: 1px solid var(--border); background: var(--surface);
+      color: var(--text); border-radius: 999px; padding: 8px 14px;
+      font-family: inherit; font-size: 16px; outline: none;
+    }
+    .comment-input:focus { border-color: var(--accent); }
+    .comment-send {
+      border: none; background: var(--accent); color: #fff; font-family: inherit;
+      font-size: 13px; font-weight: 700; padding: 9px 14px; border-radius: 999px;
+      cursor: pointer; flex-shrink: 0;
+    }
+    .comment-hint {
+      font-size: 12px; line-height: 1.5; color: var(--ochre); background: var(--ochre-soft);
+      border-radius: 10px; padding: 8px 10px;
+    }
 
     .todo-form { display: flex; gap: 8px; margin-bottom: 14px; }
     .input {
@@ -640,7 +675,7 @@
        모든 입력 요소는 16px 이상 유지 (나중에 추가되는 요소도 포함) */
     input, textarea, select,
     .input, .textarea, .emoji-select, .event-time-input, .event-who-select,
-    .ev-edit-title, .ev-edit-date, .ev-edit-time, .ev-edit-who {
+    .ev-edit-title, .ev-edit-date, .ev-edit-time, .ev-edit-who, .comment-input {
       font-size: 16px;
     }
   </style>
@@ -984,11 +1019,18 @@
         messages: [],
         todos: [],
         events: [],
+        comments: [],
         locations: {}
       };
       let selectedTag = TAG_OPTIONS[0];
       let pendingDeleteId = null;
       let pendingEventDeleteId = null;
+
+      // 💬 소식 댓글 상태
+      let commentsReady = false;            // family_comments 테이블을 읽을 수 있는지 (SQL 실행 전이면 false)
+      const openCommentIds = new Set();     // 댓글 창을 펼쳐 둔 소식 id (6초 갱신 뒤에도 유지)
+      const commentDrafts = new Map();      // 소식 id → 입력 중인 댓글 초안 (갱신으로 다시 그려져도 안 날아가게)
+      let feedRenderSkipped = false;        // 댓글 입력 중이라 다시 그리기를 미뤘는지
       // ✏️ 수정 중인 일정 id · 입력 중인 값(동기화로 다시 그려져도 입력이 날아가지 않게 보관)
       let editingEventId = null;
       let editingSource = ''; // 'day' | 'upcoming' — 같은 일정이 두 목록에 있을 때 폼은 누른 자리에만
@@ -1064,10 +1106,24 @@
         }
       }
 
+      // 💬 댓글도 같은 이유로 따로 불러옵니다. 테이블이 아직 없으면(404) 댓글만 조용히 비우고
+      // 소식·일정·장보기 화면은 그대로 동작합니다.
+      async function loadFamilyComments() {
+        try {
+          const rows = await sbFetch('family_comments?select=*&order=created_at.asc&limit=500');
+          state.comments = rows || [];
+          commentsReady = true;
+        } catch (e) {
+          console.warn('family_comments 를 불러오지 못했습니다 (댓글 SQL 미실행 가능):', e);
+          commentsReady = false;
+        }
+      }
+
       async function loadAllData() {
         if (HAS_SUPABASE) {
-          // 일정 로딩은 별도로 시작해서 다른 로딩과 서로 영향을 주지 않게 합니다.
+          // 일정·댓글 로딩은 별도로 시작해서 다른 로딩과 서로 영향을 주지 않게 합니다.
           const eventsPromise = loadFamilyEvents();
+          const commentsPromise = loadFamilyComments();
           try {
             const [members, messages, todos] = await Promise.all([
               sbFetch('family_members?select=*&order=name.asc'),
@@ -1083,6 +1139,7 @@
             setSyncBadge(SYNC_ERROR_TEXT);
           }
           await eventsPromise;
+          await commentsPromise;
           if (HAS_SUPABASE && !eventsReady) {
             setEventHint('일정을 불러오지 못했어요. Supabase에서 family_events SQL을 실행하면 캘린더가 켜집니다.');
           } else {
@@ -1094,11 +1151,14 @@
             const msgs = JSON.parse(localStorage.getItem('dangu_messages') || 'null');
             const tds = JSON.parse(localStorage.getItem('dangu_todos') || 'null');
             const evs = JSON.parse(localStorage.getItem('dangu_events') || 'null');
+            const cms = JSON.parse(localStorage.getItem('dangu_comments') || 'null');
             if (m) state.members = m;
             if (msgs) state.messages = msgs;
             if (tds) state.todos = tds;
             if (evs) state.events = evs;
+            if (cms) state.comments = cms;
           } catch (_) {}
+          commentsReady = true; // 체험 모드에서는 기기 저장소에 같이 보관
         }
         normalizeMembers();
         if (!geoAutoStarted && myShareOn()) {
@@ -1124,6 +1184,7 @@
         localStorage.setItem('dangu_messages', JSON.stringify(state.messages));
         localStorage.setItem('dangu_todos', JSON.stringify(state.todos));
         localStorage.setItem('dangu_events', JSON.stringify(state.events));
+        localStorage.setItem('dangu_comments', JSON.stringify(state.comments));
       }
 
       function getCurrentMember() {
@@ -1278,10 +1339,232 @@
         });
       }
 
+      /* ---------- 💬 소식 댓글 ---------- */
+
+      // 소식 id 별로 댓글을 묶고, 오래된 것부터 보여줍니다. (대화 순서)
+      function commentsByMessage() {
+        const map = new Map();
+        (state.comments || []).forEach((c) => {
+          if (!c || !c.message_id) return;
+          if (!map.has(c.message_id)) map.set(c.message_id, []);
+          map.get(c.message_id).push(c);
+        });
+        map.forEach((list) => list.sort((a, b) => new Date(a.created_at) - new Date(b.created_at)));
+        return map;
+      }
+
+      function memberEmoji(id) {
+        const m = state.members.find((x) => x.id === id);
+        return (m && m.emoji) || '😊';
+      }
+
+      // 댓글 입력창에 글을 쓰는 중인가? (그동안은 소식 목록을 다시 그리지 않습니다)
+      function isCommentTyping() {
+        const el = document.activeElement;
+        return !!(el && el.classList && el.classList.contains('comment-input'));
+      }
+
+      function buildCommentBox(msg, me, comments) {
+        const box = document.createElement('div');
+        box.className = 'comment-box' + (openCommentIds.has(msg.id) ? '' : ' hidden');
+
+        const list = document.createElement('div');
+        list.className = 'comment-list';
+        if (comments.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'comment-empty';
+          empty.textContent = '아직 댓글이 없어요. 첫 댓글을 남겨보세요.';
+          list.appendChild(empty);
+        }
+
+        comments.forEach((c) => {
+          const item = document.createElement('div');
+          item.className = 'comment-item';
+
+          const head = document.createElement('div');
+          head.className = 'comment-head';
+
+          const who = document.createElement('span');
+          who.className = 'comment-author';
+          who.textContent = memberEmoji(c.author_id) + ' ' + (c.author_name || '가족');
+          head.appendChild(who);
+
+          const when = document.createElement('span');
+          when.className = 'comment-time';
+          when.textContent = formatTime(c.created_at);
+          head.appendChild(when);
+
+          // 내가 쓴 댓글에만 삭제(×) 버튼 · 두 번 누르면 삭제
+          if (c.author_id === me.id) {
+            const del = document.createElement('button');
+            del.type = 'button';
+            del.className = 'comment-del';
+            del.setAttribute('aria-label', '댓글 삭제');
+            del.textContent = '×';
+            del.addEventListener('click', () => deleteComment(c, del));
+            head.appendChild(del);
+          }
+
+          const text = document.createElement('div');
+          text.className = 'comment-text';
+          text.textContent = c.content;
+
+          item.appendChild(head);
+          item.appendChild(text);
+          list.appendChild(item);
+        });
+
+        box.appendChild(list);
+
+        if (!commentsReady) {
+          const hint = document.createElement('div');
+          hint.className = 'comment-hint';
+          hint.textContent = '💡 댓글을 쓰려면 Supabase SQL Editor에서 댓글용 SQL(family_comments)을 한 번 실행해 주세요.';
+          box.appendChild(hint);
+          return box;
+        }
+
+        const form = document.createElement('form');
+        form.className = 'comment-form';
+
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'comment-input';
+        input.maxLength = 300;
+        input.placeholder = '댓글 남기기';
+        input.value = commentDrafts.get(msg.id) || '';
+        input.addEventListener('input', () => {
+          if (input.value) commentDrafts.set(msg.id, input.value);
+          else commentDrafts.delete(msg.id);
+        });
+        input.addEventListener('blur', () => {
+          // 입력을 마치면 미뤄 둔 새로고침을 한 번 반영합니다.
+          setTimeout(() => { if (feedRenderSkipped) renderFeed(); }, 60);
+        });
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            form.requestSubmit();
+          }
+        });
+
+        const send = document.createElement('button');
+        send.type = 'submit';
+        send.className = 'comment-send';
+        send.textContent = '등록';
+
+        form.appendChild(input);
+        form.appendChild(send);
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const value = input.value;
+          input.value = '';
+          if (document.activeElement === input) input.blur();
+          submitComment(msg, value);
+        });
+
+        box.appendChild(form);
+        return box;
+      }
+
+      async function submitComment(msg, raw) {
+        const content = String(raw || '').trim();
+        if (!content) return;
+        const me = getCurrentMember();
+        commentDrafts.delete(msg.id);
+        openCommentIds.add(msg.id);
+
+        // 화면에 먼저 보여 주고(임시 id), 서버 응답이 오면 진짜 행으로 바꿉니다.
+        const local = {
+          id: 'pending_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          message_id: msg.id,
+          author_id: me.id,
+          author_name: me.name,
+          content,
+          created_at: new Date().toISOString()
+        };
+        state.comments.push(local);
+        renderFeed();
+
+        if (!HAS_SUPABASE) {
+          saveLocal();
+          return;
+        }
+
+        try {
+          const saved = await sbFetch('family_comments', {
+            method: 'POST',
+            headers: { 'Prefer': 'return=representation' },
+            body: JSON.stringify({
+              message_id: msg.id,
+              author_id: me.id,
+              author_name: me.name,
+              content
+            })
+          });
+          const row = Array.isArray(saved) ? saved[0] : null;
+          const i = state.comments.findIndex((c) => c.id === local.id);
+          if (row && i >= 0) state.comments[i] = row;
+          commentsReady = true;
+          renderFeed();
+          notifyOthers('comment');
+        } catch (err) {
+          console.warn('댓글을 저장하지 못했습니다:', err);
+          state.comments = state.comments.filter((c) => c.id !== local.id);
+          const body = String((err && err.body) || '');
+          if (err && (err.status === 404 || body.indexOf('PGRST205') >= 0)) {
+            commentsReady = false;
+            showToast('댓글은 Supabase에서 댓글용 SQL을 실행한 뒤에 쓸 수 있어요');
+          } else {
+            commentDrafts.set(msg.id, content); // 실패하면 쓴 내용은 남겨 둡니다.
+            showToast('댓글을 저장하지 못했어요. 잠시 후 다시 시도해 주세요');
+          }
+          renderFeed();
+        }
+      }
+
+      async function deleteComment(comment, btn) {
+        if (btn.dataset.confirm !== '1') {
+          btn.dataset.confirm = '1';
+          btn.classList.add('confirm');
+          btn.textContent = '삭제? ';
+          setTimeout(() => {
+            if (!btn.isConnected) return;
+            btn.dataset.confirm = '';
+            btn.classList.remove('confirm');
+            btn.textContent = '×';
+          }, 3000);
+          return;
+        }
+
+        state.comments = state.comments.filter((c) => c.id !== comment.id);
+        renderFeed();
+        if (!HAS_SUPABASE) {
+          saveLocal();
+          return;
+        }
+        if (String(comment.id).indexOf('pending_') === 0) return; // 아직 서버에 없는 댓글
+        try {
+          await sbFetch('family_comments?id=eq.' + encodeURIComponent(comment.id), { method: 'DELETE' });
+        } catch (err) {
+          console.warn('댓글을 삭제하지 못했습니다:', err);
+          showToast('댓글을 삭제하지 못했어요');
+        }
+      }
+
       function renderFeed() {
         const feedEl = document.getElementById('feed');
+
+        // 댓글을 입력하는 중이면 목록을 다시 그리지 않습니다.
+        // (6초마다 새로고침되어도 글자·커서·아이폰 키보드가 그대로 유지)
+        if (isCommentTyping()) {
+          feedRenderSkipped = true;
+          return;
+        }
+        feedRenderSkipped = false;
         feedEl.textContent = '';
         const me = getCurrentMember();
+        const commentsMap = commentsByMessage();
 
         if (state.messages.length === 0) {
           const empty = document.createElement('div');
@@ -1346,6 +1629,27 @@
             }
           });
 
+          const commentList = commentsMap.get(msg.id) || [];
+          const commentBtn = document.createElement('button');
+          commentBtn.type = 'button';
+          commentBtn.className = 'like-btn comment-btn' + (openCommentIds.has(msg.id) ? ' open' : '');
+          commentBtn.textContent = '💬 댓글' + (commentList.length > 0 ? ' ' + commentList.length : '');
+          commentBtn.addEventListener('click', () => {
+            const box = card.querySelector('.comment-box');
+            if (!box) return;
+            if (openCommentIds.has(msg.id)) {
+              openCommentIds.delete(msg.id);
+              box.classList.add('hidden');
+              commentBtn.classList.remove('open');
+            } else {
+              openCommentIds.add(msg.id);
+              box.classList.remove('hidden');
+              commentBtn.classList.add('open');
+              const input = box.querySelector('.comment-input');
+              if (input) input.focus();
+            }
+          });
+
           const delBtn = document.createElement('button');
           delBtn.type = 'button';
           const isConfirm = pendingDeleteId === msg.id;
@@ -1354,6 +1658,10 @@
           delBtn.addEventListener('click', async () => {
             if (pendingDeleteId === msg.id) {
               state.messages = state.messages.filter((m) => m.id !== msg.id);
+              // 소식과 함께 달린 댓글도 화면에서 같이 정리합니다. (DB는 on delete cascade)
+              state.comments = state.comments.filter((c) => c.message_id !== msg.id);
+              openCommentIds.delete(msg.id);
+              commentDrafts.delete(msg.id);
               pendingDeleteId = null;
               renderFeed();
               if (HAS_SUPABASE) {
@@ -1367,11 +1675,17 @@
             }
           });
 
-          actions.appendChild(likeBtn);
+          const actionLeft = document.createElement('div');
+          actionLeft.className = 'msg-actions-left';
+          actionLeft.appendChild(likeBtn);
+          actionLeft.appendChild(commentBtn);
+
+          actions.appendChild(actionLeft);
           actions.appendChild(delBtn);
           card.appendChild(top);
           card.appendChild(body);
           card.appendChild(actions);
+          card.appendChild(buildCommentBox(msg, me, commentList));
           feedEl.appendChild(card);
         });
       }

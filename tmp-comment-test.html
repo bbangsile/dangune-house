@@ -4015,7 +4015,7 @@
         .catch(() => {})
         .then(() => { syncPushSubscription(); });
       if (HAS_SUPABASE) {
-        setInterval(loadAllData, 6000);
+        setInterval(loadAllData, 3600000) /* 임시 확인용: 화면이 6초마다 다시 그려지지 않게 */;
       }
     })();
   </script>

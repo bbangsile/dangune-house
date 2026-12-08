@@ -1031,6 +1031,8 @@
       const openCommentIds = new Set();     // 댓글 창을 펼쳐 둔 소식 id (6초 갱신 뒤에도 유지)
       const commentDrafts = new Map();      // 소식 id → 입력 중인 댓글 초안 (갱신으로 다시 그려져도 안 날아가게)
       let feedRenderSkipped = false;        // 댓글 입력 중이라 다시 그리기를 미뤘는지
+      let pendingCommentDeleteId = null;    // ✕ 를 한 번 누른 댓글 id (6초 갱신으로 다시 그려져도 유지)
+      let pendingCommentDeleteTimer = null;
       // ✏️ 수정 중인 일정 id · 입력 중인 값(동기화로 다시 그려져도 입력이 날아가지 않게 보관)
       let editingEventId = null;
       let editingSource = ''; // 'day' | 'upcoming' — 같은 일정이 두 목록에 있을 때 폼은 누른 자리에만
@@ -1396,12 +1398,13 @@
 
           // 내가 쓴 댓글에만 삭제(×) 버튼 · 두 번 누르면 삭제
           if (c.author_id === me.id) {
+            const confirming = pendingCommentDeleteId === c.id;
             const del = document.createElement('button');
             del.type = 'button';
-            del.className = 'comment-del';
+            del.className = 'comment-del' + (confirming ? ' confirm' : '');
             del.setAttribute('aria-label', '댓글 삭제');
-            del.textContent = '×';
-            del.addEventListener('click', () => deleteComment(c, del));
+            del.textContent = confirming ? '삭제?' : '×';
+            del.addEventListener('click', () => deleteComment(c));
             head.appendChild(del);
           }
 
@@ -1523,20 +1526,23 @@
         }
       }
 
-      async function deleteComment(comment, btn) {
-        if (btn.dataset.confirm !== '1') {
-          btn.dataset.confirm = '1';
-          btn.classList.add('confirm');
-          btn.textContent = '삭제? ';
-          setTimeout(() => {
-            if (!btn.isConnected) return;
-            btn.dataset.confirm = '';
-            btn.classList.remove('confirm');
-            btn.textContent = '×';
-          }, 3000);
+      async function deleteComment(comment) {
+        // 한 번 누르면 "삭제?"로 바뀌고, 한 번 더 누르면 지워집니다.
+        // (6초마다 화면이 새로 그려져도 확인 상태가 풀리지 않도록 id로 기억합니다)
+        if (pendingCommentDeleteId !== comment.id) {
+          pendingCommentDeleteId = comment.id;
+          clearTimeout(pendingCommentDeleteTimer);
+          pendingCommentDeleteTimer = setTimeout(() => {
+            if (pendingCommentDeleteId !== comment.id) return;
+            pendingCommentDeleteId = null;
+            renderFeed();
+          }, 4000);
+          renderFeed();
           return;
         }
 
+        clearTimeout(pendingCommentDeleteTimer);
+        pendingCommentDeleteId = null;
         state.comments = state.comments.filter((c) => c.id !== comment.id);
         renderFeed();
         if (!HAS_SUPABASE) {
@@ -1662,6 +1668,7 @@
               state.comments = state.comments.filter((c) => c.message_id !== msg.id);
               openCommentIds.delete(msg.id);
               commentDrafts.delete(msg.id);
+              pendingCommentDeleteId = null;
               pendingDeleteId = null;
               renderFeed();
               if (HAS_SUPABASE) {

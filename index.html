@@ -846,7 +846,7 @@
           <h2 class="section-title">📍 장소별 자동 상태</h2>
           <span id="geoAutoBadge" class="loc-badge">켜짐</span>
         </div>
-        <p class="loc-limit" style="margin-top:0;">집·회사처럼 자주 가는 곳을 등록해 두면, 그 반경 안에 들어올 때 상태가 자동으로 바뀌어요. 장소와 설정은 이 폰에만 저장되고 가족 데이터에는 올리지 않아요.</p>
+        <p class="loc-limit" style="margin-top:0;">집·회사처럼 자주 가는 곳을 등록해 두면, 그 반경 안에 들어올 때 상태가 자동으로 바뀌어요. 앱이 켜져 있을 때 위치가 갱신되면 동작하고, 장소와 설정은 이 폰에만 저장돼요(가족 데이터에는 올리지 않음).</p>
 
         <div class="profile-row">
           <div class="profile-row-text">
@@ -4123,8 +4123,8 @@
         places.forEach((p) => {
           const circle = L.circle([p.lat, p.lng], {
             radius: geoPlaceRadius(p),
-            color: '#4a7c59', weight: 1.5, opacity: 0.55,
-            fillColor: '#4a7c59', fillOpacity: 0.10,
+            color: '#4a7c59', weight: 2, opacity: 0.8, dashArray: '6 6',
+            fillColor: '#4a7c59', fillOpacity: 0.16,
             interactive: false
           }).addTo(locMap);
           locPlaceLayers.push(circle);

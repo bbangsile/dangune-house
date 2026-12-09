@@ -3573,6 +3573,7 @@
       let geoPendingWant = false;      // 위치를 기다렸다가 자동으로 채울지
       let geoPendingDeleteId = null;
       let geoPendingDeleteTimer = null;
+      let geoListSig = '';             // 장소 목록을 다시 그릴지 판단 (누르는 도중 버튼이 바뀌지 않게)
 
       function loadGeoAutoState() {
         try {
@@ -3848,6 +3849,13 @@
           }
         }
 
+        // 5초마다 다시 그리는 화면에서 장소 목록을 매번 새로 만들면 × 버튼을 누르는
+        // 도중에 버튼이 바뀌어 누름이 먹히지 않습니다. 내용이 같으면 그대로 둡니다.
+        const listSig = me.id + '|' + (geoPendingDeleteId || '') + '|' +
+          places.map((p) => p.id + ':' + (p.name || '') + ':' + (p.status || '') + ':' + geoPlaceRadius(p)).join('~');
+        if (listSig === geoListSig) return;
+        geoListSig = listSig;
+
         listEl.textContent = '';
         if (!places.length) {
           const empty = document.createElement('div');
@@ -3887,7 +3895,7 @@
             geoPendingDeleteTimer = setTimeout(() => {
               geoPendingDeleteId = null;
               renderGeoAutoSection();
-            }, 3000);
+            }, 4000);
             renderGeoAutoSection();
           });
 

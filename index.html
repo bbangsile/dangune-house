@@ -661,6 +661,35 @@
       background: var(--surface-soft); border-radius: 12px; padding: 10px 12px;
     }
 
+    /* 📍 장소별 자동 상태 (지오펜스) */
+    .loc-badge.on { background: var(--sage); color: #fff; border-color: var(--sage); }
+    .geo-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+    .geo-empty {
+      font-size: 12.5px; line-height: 1.5; color: var(--text-muted);
+      background: var(--surface-soft); border-radius: 12px; padding: 10px 12px;
+    }
+    .geo-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 12px; border-radius: 14px; background: var(--surface-soft);
+    }
+    .geo-item-main { min-width: 0; }
+    .geo-item-name { font-size: 14px; font-weight: 700; word-break: break-word; }
+    .geo-item-sub { font-size: 11.5px; color: var(--text-muted); line-height: 1.45; margin-top: 2px; }
+    .geo-item-del {
+      flex-shrink: 0; min-width: 40px; height: 34px; padding: 0 10px;
+      border: 1px solid var(--border); border-radius: 10px;
+      background: var(--surface); color: var(--danger);
+      font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+    .geo-item-del.warn { background: var(--danger); color: #fff; border-color: var(--danger); }
+    .geo-now { margin: 10px 2px 0; font-size: 12px; font-weight: 700; line-height: 1.45; color: var(--sage); }
+    .geo-add { display: flex; flex-direction: column; }
+    .geo-add .input { width: 100%; }
+    .geo-add-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+    .geo-add-row .muted-btn { padding: 9px 12px; font-size: 12.5px; }
+    .geo-add-row .field-sub { margin: 0; }
+    .geo-add .primary-btn { width: 100%; margin-top: 16px; padding: 12px; font-size: 15px; }
+
     .toast {
       position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px));
       transform: translateX(-50%); z-index: 1300;
@@ -810,6 +839,61 @@
           <span id="notifyState" class="loc-badge hidden"></span>
         </div>
         <div id="locNotice" class="hidden"></div>
+      </section>
+
+      <section class="card" aria-label="장소별 자동 상태">
+        <div class="section-head">
+          <h2 class="section-title">📍 장소별 자동 상태</h2>
+          <span id="geoAutoBadge" class="loc-badge">켜짐</span>
+        </div>
+        <p class="loc-limit" style="margin-top:0;">집·회사처럼 자주 가는 곳을 등록해 두면, 그 반경 안에 들어올 때 상태가 자동으로 바뀌어요. 장소와 설정은 이 폰에만 저장되고 가족 데이터에는 올리지 않아요.</p>
+
+        <div class="profile-row">
+          <div class="profile-row-text">
+            <div class="profile-row-title">위치 기반 자동 상태 변경</div>
+            <div class="profile-row-sub">등록한 장소 반경 안에 새로 들어오면 연결한 상태로 바꿔요.</div>
+          </div>
+          <label class="switch">
+            <input id="geoAutoToggle" type="checkbox" aria-label="위치 기반 자동 상태 변경" checked />
+            <span class="switch-track"></span>
+          </label>
+        </div>
+
+        <div class="profile-row" style="margin-top:8px;">
+          <div class="profile-row-text">
+            <div class="profile-row-title">장소를 벗어나면 🚗 이동 중</div>
+            <div class="profile-row-sub">등록한 장소에서 나가면 상태를 '이동 중이에요'로 바꿔요.</div>
+          </div>
+          <label class="switch">
+            <input id="geoMoveToggle" type="checkbox" aria-label="장소를 벗어나면 이동 중으로 자동 변경" />
+            <span class="switch-track"></span>
+          </label>
+        </div>
+
+        <div id="geoNowLine" class="geo-now"></div>
+        <div id="geoPlacesList" class="geo-list"></div>
+
+        <details id="geoAddDetails" class="identity-details">
+          <summary>➕ 장소 추가</summary>
+          <div class="geo-add">
+            <input id="geoPlaceName" class="input" type="text" maxlength="12" autocomplete="off" placeholder="장소 이름 (예: 집, 회사)" />
+            <div class="geo-add-row">
+              <button type="button" id="geoUseCurrentBtn" class="muted-btn">📍 현재 위치로 지정</button>
+              <button type="button" id="geoUseMapBtn" class="muted-btn">🗺️ 지도 가운데로 지정</button>
+            </div>
+            <div id="geoCoordText" class="field-sub" style="margin-top:8px;">위치를 아직 정하지 않았어요</div>
+            <label class="field-label" for="geoStatusSelect">들어가면 바꿀 상태</label>
+            <select id="geoStatusSelect" class="input"></select>
+            <label class="field-label" for="geoRadiusSelect">반경</label>
+            <select id="geoRadiusSelect" class="input">
+              <option value="100">100m</option>
+              <option value="150" selected>150m (기본)</option>
+              <option value="300">300m</option>
+              <option value="500">500m</option>
+            </select>
+            <button type="button" id="geoAddBtn" class="primary-btn">장소 추가</button>
+          </div>
+        </details>
       </section>
 
       <section class="card" aria-label="구성원 위치">
@@ -1163,8 +1247,8 @@
           commentsReady = true; // 체험 모드에서는 기기 저장소에 같이 보관
         }
         normalizeMembers();
-        if (!geoAutoStarted && myShareOn()) {
-          // 위치 공유를 켜 둔 사람은 앱을 열 때부터 내 위치를 갱신합니다.
+        if (!geoAutoStarted && (myShareOn() || geoAutoActive())) {
+          // 위치 공유를 켜 둔 사람, 또는 장소별 자동 상태를 쓰는 사람은 앱을 열 때부터 내 위치를 갱신합니다.
           geoAutoStarted = true;
           startGeoWatch();
         }
@@ -1195,7 +1279,19 @@
       }
 
       function setCurrentMember(id) {
+        const changed = localStorage.getItem('dangu_my_id') !== id;
         localStorage.setItem('dangu_my_id', id);
+        if (changed) {
+          // 기기 주인이 바뀌면 다른 사람의 장소·상태 기준으로 판단하지 않도록 초기화합니다.
+          lastManualStatusAt = 0;
+          lastAutoStatusAt = 0;
+          geoPendingCoord = null;
+          geoPendingWant = false;
+          geoPendingDeleteId = null;
+          placeOverlaySig = '';
+          const coordEl = document.getElementById('geoCoordText');
+          if (coordEl) coordEl.textContent = '위치를 아직 정하지 않았어요';
+        }
         renderAll();
       }
 
@@ -1307,19 +1403,9 @@
           btn.className = 'chip' + (me.status === opt ? ' selected' : '');
           btn.textContent = opt;
           btn.addEventListener('click', async () => {
-            const now = new Date().toISOString();
-            me.status = opt;
-            me.status_updated_at = now;
-            renderStatuses();
-            if (HAS_SUPABASE) {
-              await sbFetch('family_members?id=eq.' + encodeURIComponent(me.id), {
-                method: 'PATCH',
-                body: JSON.stringify({ status: opt, status_updated_at: now })
-              }).then(() => notifyOthers('status'))
-                .catch((err) => console.warn('상태를 저장하지 못했습니다:', err));
-            } else {
-              saveLocal();
-            }
+            // 직접 고른 상태는 자동 변경보다 우선합니다. (장소를 나갔다 다시 들어오기 전까지 덮지 않음)
+            lastManualStatusAt = Date.now();
+            await applyStatus(opt, { force: true });
           });
           quickEl.appendChild(btn);
         });
@@ -3278,11 +3364,17 @@
           accuracy: pos.coords.accuracy || 0,
           ts: Date.now()
         };
+        if (geoPendingWant) {
+          geoPendingWant = false;
+          setGeoPendingCoord(myPos.lat, myPos.lng, 'current');
+        }
         maybePushMyLocation(false);
+        evaluateAutoStatus();      // 위치가 새로 잡힐 때마다 장소 진입/이탈을 확인합니다.
         renderLocationTab(false);
       }
 
       function handleGeoError(err) {
+        geoPendingWant = false;
         if (err && err.code === 1) {
           geoPermission = 'denied';
           stopGeoWatch();
@@ -3440,6 +3532,367 @@
         }
       }
 
+      /* ---------- 📍 장소별 자동 상태 (지오펜스) ----------
+         장소 목록과 설정은 서버 테이블 없이 이 기기의 localStorage 에만 저장합니다. (멤버별)
+         · 등록한 장소 반경 안에 '새로 들어왔을 때'만 상태를 바꿉니다.
+         · 같은 장소 안에서 직접 상태를 바꿨다면, 그 장소를 나갔다 다시 들어오기
+           전까지 자동 변경이 덮어쓰지 않습니다.
+         · 이미 같은 상태면 DB(PATCH family_members)에 쓰지 않습니다. */
+
+      const GEO_KEY = 'dangu_geo_places';
+      const GEO_RADIUS_CHOICES = [100, 150, 300, 500];
+      const GEO_DEFAULT_RADIUS = 150;
+      const GEO_EXIT_FACTOR = 1.2;                // 반경 경계에서 GPS가 흔들려도 상태가 반복 바뀌지 않게
+      const GEO_MANUAL_GRACE_MS = 2 * 60 * 1000;  // 직접 상태를 바꾼 뒤 2분은 자동 변경을 쉼 (경계에서 GPS가 흔들릴 때 덮어쓰지 않게)
+      const GEO_MIN_GAP_MS = 30 * 1000;           // 자동 변경 사이 최소 간격
+      const GEO_MAX_ACCURACY_M = 500;             // 정확도가 너무 나쁜 위치는 무시
+      const GEO_MAX_PLACES = 10;
+      const GEO_MOVING_STATUS = '🚗 이동 중이에요';
+
+      let geoAutoState = loadGeoAutoState();
+      let lastManualStatusAt = 0;
+      let lastAutoStatusAt = 0;
+      let geoPendingCoord = null;      // '현재 위치로 지정'/'지도 가운데'로 잡아 둔 좌표
+      let geoPendingWant = false;      // 위치를 기다렸다가 자동으로 채울지
+      let geoPendingDeleteId = null;
+      let geoPendingDeleteTimer = null;
+
+      function loadGeoAutoState() {
+        try {
+          const raw = JSON.parse(localStorage.getItem(GEO_KEY) || 'null');
+          if (raw && typeof raw === 'object') return raw;
+        } catch (_) {}
+        return {};
+      }
+
+      function saveGeoAutoState() {
+        try { localStorage.setItem(GEO_KEY, JSON.stringify(geoAutoState)); } catch (_) {}
+      }
+
+      function geoCfg(memberId) {
+        const id = memberId || (getCurrentMember() || {}).id;
+        if (!id) return { enabled: true, moveOutside: false, lastPlaceId: null, places: [] };
+        const cur = geoAutoState[id];
+        if (!cur || typeof cur !== 'object') {
+          geoAutoState[id] = { enabled: true, moveOutside: false, lastPlaceId: null, places: [] };
+        }
+        const c = geoAutoState[id];
+        if (typeof c.enabled !== 'boolean') c.enabled = true;
+        if (typeof c.moveOutside !== 'boolean') c.moveOutside = false;
+        if (!Array.isArray(c.places)) c.places = [];
+        if (c.lastPlaceId === undefined) c.lastPlaceId = null;
+        return c;
+      }
+
+      // 장소가 하나라도 등록돼 있고 자동 변경이 켜져 있을 때만 앱을 열자마자 GPS를 켭니다.
+      // (장소를 안 쓰는 사람에게 위치 권한 창이 뜨지 않도록)
+      function geoAutoActive() {
+        const me = getCurrentMember();
+        if (!me) return false;
+        const c = geoCfg(me.id);
+        return !!c.enabled && c.places.length > 0;
+      }
+
+      function geoPlaceRadius(place) {
+        const r = Number(place && place.radius);
+        return GEO_RADIUS_CHOICES.indexOf(r) >= 0 ? r : GEO_DEFAULT_RADIUS;
+      }
+
+      // 지금 위치가 어느 장소 반경 안인지 (가장 가까운 곳).
+      // 이미 들어와 있던 장소는 반경의 20%만큼 여유를 두고 유지합니다.
+      function matchGeoPlace(places, pos, prevId) {
+        if (!pos) return null;
+        let best = null;
+        places.forEach((p) => {
+          const d = distanceMeters(pos, p);
+          if (d == null) return;
+          if (d <= geoPlaceRadius(p) && (!best || d < best.d)) best = { place: p, d: d };
+        });
+        if (best) return best;
+        const prev = prevId ? places.find((p) => p.id === prevId) : null;
+        if (prev) {
+          const d = distanceMeters(pos, prev);
+          if (d != null && d <= geoPlaceRadius(prev) * GEO_EXIT_FACTOR) return { place: prev, d: d };
+        }
+        return null;
+      }
+
+      // 상태 변경은 이 한 곳을 거칩니다. (상단 상태 칩도 같은 함수를 씀)
+      async function applyStatus(opt, options) {
+        const opts = options || {};
+        const me = getCurrentMember();
+        if (!me || !opt) return false;
+        if (!opts.force && me.status === opt) return false;
+        const nowIso = new Date().toISOString();
+        me.status = opt;
+        me.status_updated_at = nowIso;
+        renderStatuses();
+        if (HAS_SUPABASE) {
+          await sbFetch('family_members?id=eq.' + encodeURIComponent(me.id), {
+            method: 'PATCH',
+            body: JSON.stringify({ status: opt, status_updated_at: nowIso })
+          }).then(() => notifyOthers('status'))
+            .catch((err) => console.warn('상태를 저장하지 못했습니다:', err));
+        } else {
+          saveLocal();
+        }
+        if (opts.toast) showToast(opts.toast);
+        return true;
+      }
+
+      // 자동 변경 (장소 진입 / 장소 이탈) — 너무 잦거나 방금 직접 바꾼 상태는 건드리지 않습니다.
+      async function autoChangeStatus(target, placeName) {
+        const me = getCurrentMember();
+        if (!me || !target) return;
+        if (me.status === target) return;                              // 이미 같음 → DB 쓰기 없음
+        if (Date.now() - lastManualStatusAt < GEO_MANUAL_GRACE_MS) return;
+        if (Date.now() - lastAutoStatusAt < GEO_MIN_GAP_MS) return;
+        lastAutoStatusAt = Date.now();
+        const toast = placeName
+          ? "📍 '" + placeName + "' 도착으로 상태가 '" + target + "'로 바뀌었어요"
+          : "📍 등록한 장소를 벗어나 상태가 '" + target + "'로 바뀌었어요";
+        const ok = await applyStatus(target, { toast: toast });
+        if (!ok) lastAutoStatusAt = 0;
+      }
+
+      function evaluateAutoStatus() {
+        const me = getCurrentMember();
+        if (!me) return;
+        const cfgM = geoCfg(me.id);
+        if (!cfgM.enabled) return;
+        const pos = myPos || myBestPosition();
+        if (!pos || typeof pos.lat !== 'number') return;
+        if (Date.now() - (pos.ts || 0) > 2 * 60 * 1000) return;        // 2분 넘은 위치로는 바꾸지 않음
+        if (pos.accuracy && pos.accuracy > GEO_MAX_ACCURACY_M) return;  // 너무 부정확한 위치는 건너뜀
+
+        const places = cfgM.places.filter((p) => typeof p.lat === 'number' && typeof p.lng === 'number');
+        if (!places.length) {
+          if (cfgM.lastPlaceId) { cfgM.lastPlaceId = null; saveGeoAutoState(); }
+          return;
+        }
+
+        const prevId = cfgM.lastPlaceId || null;
+        const match = matchGeoPlace(places, pos, prevId);
+        const nextId = match ? match.place.id : null;
+        if (nextId === prevId) return;     // 같은 장소에 머무는 동안에는 아무것도 하지 않음
+
+        cfgM.lastPlaceId = nextId;
+        saveGeoAutoState();
+        renderGeoAutoSection();
+
+        if (match) {
+          autoChangeStatus(match.place.status, match.place.name);
+        } else if (cfgM.moveOutside && prevId) {
+          autoChangeStatus(GEO_MOVING_STATUS, '');
+        }
+      }
+
+      function deleteGeoPlace(id) {
+        const me = getCurrentMember();
+        if (!me) return;
+        const cfgM = geoCfg(me.id);
+        const place = cfgM.places.find((p) => p.id === id);
+        cfgM.places = cfgM.places.filter((p) => p.id !== id);
+        if (cfgM.lastPlaceId === id) cfgM.lastPlaceId = null;
+        geoPendingDeleteId = null;
+        clearTimeout(geoPendingDeleteTimer);
+        saveGeoAutoState();
+        placeOverlaySig = '';   // 지도 반경 다시 그리기
+        renderGeoAutoSection();
+        renderLocationTab(true);
+        showToast(place ? "'" + place.name + "' 장소를 삭제했어요" : '장소를 삭제했어요');
+      }
+
+      function setGeoPendingCoord(lat, lng, source) {
+        if (typeof lat !== 'number' || typeof lng !== 'number') return;
+        geoPendingCoord = { lat: lat, lng: lng };
+        const el = document.getElementById('geoCoordText');
+        if (el) {
+          el.textContent = (source === 'map' ? '🗺️ 지도 가운데' : '📍 현재 위치') +
+            ' · ' + lat.toFixed(5) + ', ' + lng.toFixed(5) + ' 로 정했어요';
+        }
+      }
+
+      function useCurrentLocationForPlace() {
+        const pos = (myPos && Date.now() - myPos.ts < 2 * 60 * 1000) ? myPos : null;
+        if (pos) {
+          geoPendingWant = false;
+          setGeoPendingCoord(pos.lat, pos.lng, 'current');
+          return;
+        }
+        if (!geoSupported()) {
+          showToast('이 브라우저에서는 현재 위치를 쓸 수 없어요. 지도 가운데로 지정해 주세요');
+          return;
+        }
+        if (geoPermission === 'denied') {
+          showToast('위치 권한이 꺼져 있어요. 아이폰 설정 → 단구네집 → 위치에서 허용으로 바꿔 주세요');
+          return;
+        }
+        geoPendingWant = true;
+        startGeoWatch();
+        showToast('현재 위치를 확인하고 있어요…');
+        if (geoSupported()) {
+          try {
+            navigator.geolocation.getCurrentPosition(handleGeoPosition, handleGeoError, {
+              enableHighAccuracy: true, maximumAge: 0, timeout: 15000
+            });
+          } catch (_) {}
+        }
+      }
+
+      function useMapCenterForPlace() {
+        if (!locMap) {
+          showToast('지도를 먼저 불러와 주세요');
+          return;
+        }
+        const center = locMap.getCenter();
+        geoPendingWant = false;
+        setGeoPendingCoord(center.lat, center.lng, 'map');
+      }
+
+      function addGeoPlace() {
+        const me = getCurrentMember();
+        if (!me) return;
+        const nameEl = document.getElementById('geoPlaceName');
+        const statusEl = document.getElementById('geoStatusSelect');
+        const radiusEl = document.getElementById('geoRadiusSelect');
+        if (!nameEl || !statusEl || !radiusEl) return;
+        const name = String(nameEl.value || '').trim();
+        if (!name) {
+          showToast('장소 이름을 적어 주세요 (예: 집, 회사)');
+          nameEl.focus();
+          return;
+        }
+        if (!geoPendingCoord) {
+          showToast('"현재 위치로 지정"을 눌러 위치를 먼저 정해 주세요');
+          return;
+        }
+        const cfgM = geoCfg(me.id);
+        if (cfgM.places.length >= GEO_MAX_PLACES) {
+          showToast('장소는 ' + GEO_MAX_PLACES + '개까지 등록할 수 있어요');
+          return;
+        }
+        const radius = Number(radiusEl.value);
+        const place = {
+          id: 'g_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+          name: name.slice(0, 12),
+          lat: geoPendingCoord.lat,
+          lng: geoPendingCoord.lng,
+          radius: GEO_RADIUS_CHOICES.indexOf(radius) >= 0 ? radius : GEO_DEFAULT_RADIUS,
+          status: statusEl.value || STATUS_OPTIONS[0]
+        };
+        cfgM.places.push(place);
+        saveGeoAutoState();
+        nameEl.value = '';
+        geoPendingCoord = null;
+        const coordEl = document.getElementById('geoCoordText');
+        if (coordEl) coordEl.textContent = '위치를 아직 정하지 않았어요';
+        placeOverlaySig = '';
+        renderGeoAutoSection();
+        renderLocationTab(true);
+        const details = document.getElementById('geoAddDetails');
+        if (details) details.open = false;
+        showToast("📍 '" + place.name + "' 장소를 추가했어요");
+        // 방금 등록한 곳 안에 서 있다면 바로 상태를 맞추고, GPS도 켜 둡니다.
+        if (cfgM.enabled) startGeoWatch();
+        evaluateAutoStatus();
+      }
+
+      function renderGeoAutoSection() {
+        const me = getCurrentMember();
+        if (!me) return;
+        const cfgM = geoCfg(me.id);
+        const toggle = document.getElementById('geoAutoToggle');
+        const moveToggle = document.getElementById('geoMoveToggle');
+        const badge = document.getElementById('geoAutoBadge');
+        const listEl = document.getElementById('geoPlacesList');
+        const nowEl = document.getElementById('geoNowLine');
+        if (!toggle || !listEl) return;
+
+        toggle.checked = !!cfgM.enabled;
+        if (moveToggle) moveToggle.checked = !!cfgM.moveOutside;
+        if (badge) {
+          badge.textContent = cfgM.enabled ? '켜짐' : '꺼짐';
+          badge.classList.toggle('on', !!cfgM.enabled);
+        }
+
+        const places = cfgM.places;
+        if (nowEl) {
+          const pos = myPos;
+          const match = (pos && places.length) ? matchGeoPlace(places, pos, cfgM.lastPlaceId) : null;
+          if (!pos) {
+            nowEl.textContent = '내 위치를 확인하면 지금 어느 장소 안인지 여기에 보여요.';
+          } else if (match) {
+            nowEl.textContent = "지금 '" + match.place.name + "' 안에 있어요 · " + formatMeters(match.d);
+          } else if (places.length) {
+            nowEl.textContent = '지금은 등록한 장소 밖에 있어요.' + (cfgM.moveOutside ? ' (벗어나면 ' + GEO_MOVING_STATUS + ')' : '');
+          } else {
+            nowEl.textContent = '아직 등록한 장소가 없어요.';
+          }
+        }
+
+        listEl.textContent = '';
+        if (!places.length) {
+          const empty = document.createElement('div');
+          empty.className = 'geo-empty';
+          empty.textContent = '등록한 장소가 없어요. 아래 "장소 추가"에서 집·회사처럼 자주 가는 곳을 등록해 보세요.';
+          listEl.appendChild(empty);
+          return;
+        }
+
+        places.forEach((p) => {
+          const row = document.createElement('div');
+          row.className = 'geo-item';
+
+          const main = document.createElement('div');
+          main.className = 'geo-item-main';
+          const nameEl = document.createElement('div');
+          nameEl.className = 'geo-item-name';
+          nameEl.textContent = '📍 ' + (p.name || '장소');
+          const sub = document.createElement('div');
+          sub.className = 'geo-item-sub';
+          sub.textContent = (p.status || '상태 없음') + ' · 반경 ' + geoPlaceRadius(p) + 'm';
+          main.appendChild(nameEl);
+          main.appendChild(sub);
+
+          const del = document.createElement('button');
+          del.type = 'button';
+          del.className = 'geo-item-del' + (geoPendingDeleteId === p.id ? ' warn' : '');
+          del.setAttribute('aria-label', (p.name || '장소') + ' 삭제');
+          del.textContent = geoPendingDeleteId === p.id ? '삭제?' : '×';
+          del.addEventListener('click', () => {
+            if (geoPendingDeleteId === p.id) {
+              deleteGeoPlace(p.id);
+              return;
+            }
+            geoPendingDeleteId = p.id;
+            clearTimeout(geoPendingDeleteTimer);
+            geoPendingDeleteTimer = setTimeout(() => {
+              geoPendingDeleteId = null;
+              renderGeoAutoSection();
+            }, 3000);
+            renderGeoAutoSection();
+          });
+
+          row.appendChild(main);
+          row.appendChild(del);
+          listEl.appendChild(row);
+        });
+      }
+
+      function fillGeoOptions() {
+        const statusEl = document.getElementById('geoStatusSelect');
+        if (statusEl && !statusEl.options.length) {
+          STATUS_OPTIONS.forEach((opt) => {
+            const o = document.createElement('option');
+            o.value = opt;
+            o.textContent = opt;
+            statusEl.appendChild(o);
+          });
+          statusEl.value = '🏠 집에 있어요';
+        }
+      }
+
       /* ---------- 🔔 근처 알림 ---------- */
 
       let nearBannerTimer = null;
@@ -3538,6 +3991,8 @@
       let locTileLayer = null;
       let locMarkers = {};
       let locLine = null;
+      let locPlaceLayers = [];
+      let placeOverlaySig = '';
       let mapSig = '';
       let leafletPromise = null;
       let leafletFailed = false;
@@ -3644,6 +4099,39 @@
         setTimeout(() => { if (locMap) locMap.invalidateSize(); }, 60);
       }
 
+      // 내가 등록한 장소를 지도에 은은한 반경 원과 점으로 보여줍니다.
+      function updatePlaceOverlays(meId) {
+        if (!locMap || !window.L) return;
+        const cfgM = geoCfg(meId);
+        const places = cfgM.places.filter((p) => typeof p.lat === 'number' && typeof p.lng === 'number');
+        const sig = places.map((p) => p.id + ':' + p.lat.toFixed(4) + ',' + p.lng.toFixed(4) + ':' + geoPlaceRadius(p) + ':' + (p.name || '')).join('|');
+        if (sig === placeOverlaySig) return;
+        placeOverlaySig = sig;
+
+        const L = window.L;
+        locPlaceLayers.forEach((layer) => { try { locMap.removeLayer(layer); } catch (_) {} });
+        locPlaceLayers = [];
+
+        places.forEach((p) => {
+          const circle = L.circle([p.lat, p.lng], {
+            radius: geoPlaceRadius(p),
+            color: '#4a7c59', weight: 1.5, opacity: 0.55,
+            fillColor: '#4a7c59', fillOpacity: 0.10,
+            interactive: false
+          }).addTo(locMap);
+          locPlaceLayers.push(circle);
+
+          const dot = L.circleMarker([p.lat, p.lng], {
+            radius: 4, color: '#4a7c59', weight: 2, fillColor: '#ffffff', fillOpacity: 1
+          });
+          const tip = document.createElement('span');
+          tip.textContent = '📍 ' + (p.name || '장소') + ' · ' + (p.status || '');
+          dot.bindTooltip(tip, { direction: 'top', offset: [0, -6], className: 'loc-tooltip' });
+          dot.addTo(locMap);
+          locPlaceLayers.push(dot);
+        });
+      }
+
       /* ---------- 📍 위치 탭 그리기 ---------- */
 
       function renderLocationTab(force) {
@@ -3691,7 +4179,10 @@
         });
 
         initMap()
-          .then(() => updateMapMarkers(points, me.id))
+          .then(() => {
+            updateMapMarkers(points, me.id);
+            updatePlaceOverlays(me.id);
+          })
           .catch(() => showMapFallback());
 
         const listEl = document.getElementById('locMembers');
@@ -3767,6 +4258,8 @@
         const shareBtn = document.getElementById('locShareBtn');
         if (me.share_location) shareBtn.classList.add('hidden');
         else shareBtn.classList.remove('hidden');
+
+        renderGeoAutoSection();
       }
 
       function renderAll() {
@@ -3776,6 +4269,7 @@
         renderFeed();
         renderTodos();
         renderCalendarTab();
+        fillGeoOptions();
         renderLocationTab(false);
       }
 
@@ -3814,6 +4308,40 @@
       document.getElementById('locRetryBtn').addEventListener('click', retryGeolocation);
       document.getElementById('locShareBtn').addEventListener('click', () => {
         setShareLocation(true);
+      });
+
+      document.getElementById('geoAutoToggle').addEventListener('change', (e) => {
+        const me = getCurrentMember();
+        if (!me) return;
+        const cfgM = geoCfg(me.id);
+        cfgM.enabled = !!e.currentTarget.checked;
+        if (!cfgM.enabled) cfgM.lastPlaceId = null;
+        saveGeoAutoState();
+        renderGeoAutoSection();
+        showToast(cfgM.enabled ? '위치 기반 자동 상태를 켰어요' : '위치 기반 자동 상태를 껐어요');
+        if (cfgM.enabled) {
+          if (cfgM.places.length) startGeoWatch();
+          evaluateAutoStatus();
+        }
+      });
+
+      document.getElementById('geoMoveToggle').addEventListener('change', (e) => {
+        const me = getCurrentMember();
+        if (!me) return;
+        const cfgM = geoCfg(me.id);
+        cfgM.moveOutside = !!e.currentTarget.checked;
+        saveGeoAutoState();
+        renderGeoAutoSection();
+        showToast(cfgM.moveOutside
+          ? "장소를 벗어나면 '" + GEO_MOVING_STATUS + "'로 바꿀게요"
+          : '장소를 벗어나도 상태를 그대로 둬요');
+      });
+
+      document.getElementById('geoUseCurrentBtn').addEventListener('click', useCurrentLocationForPlace);
+      document.getElementById('geoUseMapBtn').addEventListener('click', useMapCenterForPlace);
+      document.getElementById('geoAddBtn').addEventListener('click', addGeoPlace);
+      document.getElementById('geoPlaceName').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); addGeoPlace(); }
       });
       document.getElementById('notifyPermissionBtn').addEventListener('click', async () => {
         if (typeof Notification === 'undefined') {
@@ -3875,6 +4403,7 @@
             renderLocationTab(true);
           }).catch(() => {});
           renderNotifyControls();
+          evaluateAutoStatus();
         }
       }
 
@@ -3967,7 +4496,7 @@
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) return;
         const locationTabOpen = !document.getElementById('tabLocation').classList.contains('hidden');
-        if (myShareOn() || locationTabOpen) {
+        if (myShareOn() || geoAutoActive() || locationTabOpen) {
           startGeoWatch();
           loadLocations(true).then(() => {
             checkProximity();

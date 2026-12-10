@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dangune-house-v20';
+const CACHE_NAME = 'dangune-house-v21';
 
 // config.js 를 그대로 읽어서 Supabase 주소/키를 앱과 똑같이 씁니다.
 // (config.js 는 window 대신 self 에도 값을 넣어 두기 때문에 워커에서도 읽힙니다)

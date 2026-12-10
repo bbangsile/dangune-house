@@ -639,6 +639,25 @@
     }
     .loc-tooltip::before { display: none; }
 
+    /* 지도에서 누구 위치를 볼지 고르는 칩 */
+    .map-view-chips { display: flex; align-items: stretch; gap: 8px; margin: 0 0 10px; }
+    .map-view-chip {
+      flex: 1 1 0; min-width: 0; height: 44px; padding: 0 8px;
+      border: 1px solid var(--border); border-radius: 12px;
+      background: var(--surface-soft); color: var(--text-muted);
+      font-family: inherit; font-size: 13px; font-weight: 700; text-align: center;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      cursor: pointer; touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+    .map-view-chip.on {
+      background: var(--accent-soft); border-color: var(--accent); color: var(--accent);
+      box-shadow: inset 0 0 0 1px var(--accent);
+    }
+    .map-view-chip.is-empty { opacity: 0.55; }
+    .map-view-chip:active { transform: scale(0.98); }
+
     .loc-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
     .loc-actions .muted-btn { padding: 8px 12px; font-size: 12.5px; }
     .loc-notice {
@@ -829,6 +848,11 @@
           <span id="locStatusBadge" class="loc-badge">—</span>
         </div>
         <div id="locSummary" class="loc-summary">위치를 확인하고 있어요…</div>
+        <div class="map-view-chips" role="group" aria-label="지도에서 볼 위치 선택">
+          <button type="button" id="viewMeBtn" class="map-view-chip" aria-pressed="false">😊 내 위치</button>
+          <button type="button" id="viewPartnerBtn" class="map-view-chip" aria-pressed="false">💕 상대방</button>
+          <button type="button" id="viewBothBtn" class="map-view-chip on" aria-pressed="true">🗺️ 둘 다</button>
+        </div>
         <div id="map" class="map-box">
           <div class="map-fallback">지도를 불러오는 중이에요…</div>
         </div>
@@ -4006,6 +4030,17 @@
       let leafletFailed = false;
       let mapTileErrorShown = false;
 
+      // 지도를 어느 위치로 보고 있는지 기억합니다.
+      // 'both' | 'me' | 'partner' | 'manual'
+      // 5초 갱신 때마다 fitBounds로 시점이 튀지 않도록, 모드에 맞을 때만 시점을 옮깁니다.
+      let mapViewMode = 'both';
+      let mapPartnerId = null;      // 💕 상대방 칩이 가리키는 구성원
+      let mapViewAppliedKey = '';   // 지금 시점이 어느 모드·어느 지점 기준인지
+      let mapViewAppliedPoint = null;
+      let mapSelfMove = 0;          // 우리가 지도를 움직이는 중(사용자 드래그와 구분)
+      const MAP_FOCUS_ZOOM = 17;
+      const MAP_BOTH_SINGLE_ZOOM = 15;
+
       function loadLeaflet() {
         if (window.L) return Promise.resolve(window.L);
         if (leafletPromise) return leafletPromise;
@@ -4048,6 +4083,13 @@
           });
           locTileLayer.addTo(locMap);
           locMap.setView([37.5665, 126.978], 12);
+          // 사용자가 직접 드래그·핀치하면 'manual'로 두어 5초 갱신에 시점이 돌아가지 않게 합니다.
+          const markManual = () => {
+            if (mapSelfMove) return;
+            if (mapViewMode !== 'manual') setMapViewMode('manual');
+          };
+          locMap.on('dragstart', markManual);
+          locMap.on('zoomstart', markManual);
           setTimeout(() => { if (locMap) locMap.invalidateSize(); }, 60);
           return locMap;
         });
@@ -4063,11 +4105,133 @@
         box.appendChild(fb);
       }
 
+      // 지도를 우리가 움직이는 동안에는 사용자 드래그로 오인하지 않게 표시해 둡니다.
+      function withSelfMove(fn) {
+        mapSelfMove += 1;
+        try { fn(); } finally {
+          setTimeout(() => { mapSelfMove = Math.max(0, mapSelfMove - 1); }, 1000);
+        }
+      }
+
+      function syncMapViewChips() {
+        const els = {
+          me: document.getElementById('viewMeBtn'),
+          partner: document.getElementById('viewPartnerBtn'),
+          both: document.getElementById('viewBothBtn')
+        };
+        Object.keys(els).forEach((mode) => {
+          const el = els[mode];
+          if (!el) return;
+          const on = mapViewMode === mode;
+          el.classList.toggle('on', on);
+          el.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+      }
+
+      function setMapViewMode(mode) {
+        mapViewMode = mode;
+        syncMapViewChips();
+      }
+
+      // 지도에 그릴 점들(내 위치 + 위치 공유 중인 가족)
+      function mapViewPoints() {
+        const me = getCurrentMember();
+        if (!me) return [];
+        const points = [];
+        const mine = myBestPosition();
+        if (mine) points.push({ id: me.id, lat: mine.lat, lng: mine.lng, name: me.name, emoji: me.emoji });
+        state.members.forEach((m) => {
+          if (m.id === me.id) return;
+          const loc = memberLocation(m);
+          if (loc) points.push({ id: m.id, lat: loc.lat, lng: loc.lng, name: m.name, emoji: m.emoji });
+        });
+        return points;
+      }
+
+      function pickPartnerView(points, meId) {
+        const others = points.filter((p) => p.id !== meId);
+        if (!others.length) return null;
+        if (mapPartnerId) {
+          const found = others.find((p) => p.id === mapPartnerId);
+          if (found) return found;
+        }
+        return others[0];
+      }
+
+      // 현재 모드에 맞춰 지도 시점을 옮깁니다. force일 때는 같은 지점이어도 다시 맞춥니다.
+      function applyMapView(points, meId, force) {
+        if (!locMap || !window.L) return;
+        if (mapViewMode === 'manual') return;  // 사용자가 직접 보고 있는 위치를 존중
+        const L = window.L;
+
+        if (mapViewMode === 'both') {
+          if (!points.length) return;
+          const key = 'both:' + points.map((p) => p.id + '@' + p.lat.toFixed(3) + ',' + p.lng.toFixed(3)).join('|');
+          if (!force && key === mapViewAppliedKey) return;
+          mapViewAppliedKey = key;
+          mapViewAppliedPoint = null;
+          if (points.length === 1) {
+            const only = points[0];
+            withSelfMove(() => locMap.flyTo([only.lat, only.lng], MAP_BOTH_SINGLE_ZOOM, { duration: 0.6 }));
+          } else {
+            withSelfMove(() => locMap.flyToBounds(
+              L.latLngBounds(points.map((p) => [p.lat, p.lng])),
+              { padding: [40, 40], maxZoom: 16, duration: 0.6 }
+            ));
+          }
+          return;
+        }
+
+        const mePt = points.find((p) => p.id === meId) || null;
+        const target = mapViewMode === 'me' ? mePt : pickPartnerView(points, meId);
+        if (!target) return;
+
+        const key = mapViewMode + ':' + target.id;
+        const moved = mapViewAppliedPoint ? distanceMeters(mapViewAppliedPoint, target) : null;
+        // 같은 사람을 보고 있고 25m 안쪽으로만 움직였으면 애니메이션을 다시 돌리지 않습니다.
+        if (!force && key === mapViewAppliedKey && moved != null && moved < 25) return;
+
+        mapViewAppliedKey = key;
+        mapViewAppliedPoint = { lat: target.lat, lng: target.lng };
+        withSelfMove(() => locMap.flyTo([target.lat, target.lng], MAP_FOCUS_ZOOM, { duration: 0.6 }));
+      }
+
+      // 칩을 눌렀을 때: 해당 위치로 확대하고 그 모드를 유지합니다.
+      function focusMapView(mode) {
+        const me = getCurrentMember();
+        if (!me) return;
+        const points = mapViewPoints();
+        if (mode === 'me') {
+          if (!points.some((p) => p.id === me.id)) {
+            showToast('내 위치를 아직 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.');
+            return;
+          }
+        } else if (mode === 'partner') {
+          const partner = pickPartnerView(points, me.id);
+          if (!partner) {
+            showToast('상대방 위치를 아직 볼 수 없어요. 위치 공유가 켜져 있는지 확인해 주세요.');
+            return;
+          }
+          mapPartnerId = partner.id;
+        } else if (!points.length) {
+          showToast('아직 지도에 표시할 위치가 없어요.');
+          return;
+        }
+        setMapViewMode(mode);
+        initMap()
+          .then(() => {
+            if (locMap) locMap.invalidateSize();
+            applyMapView(points, me.id, true);
+          })
+          .catch(() => showMapFallback());
+      }
+
       function updateMapMarkers(points, meId) {
         if (!locMap || !window.L) return;
         const sig = points.map((p) => p.id + ':' + p.lat.toFixed(4) + ',' + p.lng.toFixed(4) + ':' + (p.name || '')).join('|');
         if (sig === mapSig) {
           locMap.invalidateSize();
+          applyMapView(points, meId, false);
           return;
         }
         mapSig = sig;
@@ -4088,6 +4252,12 @@
           const tip = document.createElement('span');
           tip.textContent = (p.emoji || '') + ' ' + (p.name || '') + (isMe ? ' (나)' : '');
           marker.bindTooltip(tip, { permanent: true, direction: 'top', offset: [0, -8], className: 'loc-tooltip' });
+          // 마커를 직접 눌러도 그 위치로 확대합니다.
+          marker.on('click', () => {
+            if (!isMe) mapPartnerId = p.id;
+            setMapViewMode(isMe ? 'me' : 'partner');
+            applyMapView(mapViewPoints(), meId, true);
+          });
           marker.addTo(locMap);
           locMarkers[p.id] = marker;
         });
@@ -4099,11 +4269,7 @@
           }).addTo(locMap);
         }
 
-        if (points.length === 1) {
-          locMap.setView([points[0].lat, points[0].lng], 15);
-        } else if (points.length >= 2) {
-          locMap.fitBounds(L.latLngBounds(points.map((p) => [p.lat, p.lng])), { padding: [40, 40], maxZoom: 16 });
-        }
+        applyMapView(points, meId, false);
         setTimeout(() => { if (locMap) locMap.invalidateSize(); }, 60);
       }
 
@@ -4179,12 +4345,27 @@
           summaryEl.textContent = (firstOther.name || '가족') + '님의 위치를 기다리는 중이에요…';
         }
 
-        const points = [];
-        if (mine) points.push({ id: me.id, lat: mine.lat, lng: mine.lng, name: me.name, emoji: me.emoji });
-        others.forEach((m) => {
-          const loc = memberLocation(m);
-          if (loc) points.push({ id: m.id, lat: loc.lat, lng: loc.lng, name: m.name, emoji: m.emoji });
-        });
+        const points = mapViewPoints();
+
+        // 지도에서 볼 위치를 고르는 칩 — 이름과 위치 유무를 반영합니다.
+        const meChip = document.getElementById('viewMeBtn');
+        const partnerChip = document.getElementById('viewPartnerBtn');
+        if (meChip) {
+          meChip.textContent = '😊 나 (' + (me.name || '나') + ')';
+          meChip.classList.toggle('is-empty', !mine);
+        }
+        const partnerMember = (mapPartnerId ? others.find((m) => m.id === mapPartnerId && memberLocation(m)) : null)
+          || others.find((m) => memberLocation(m))
+          || firstOther;
+        if (partnerMember) mapPartnerId = partnerMember.id;
+        if (partnerChip) {
+          partnerChip.textContent = partnerMember
+            ? '💕 ' + (partnerMember.name || '상대방')
+            : '💕 상대방';
+          partnerChip.classList.toggle('is-empty', !(partnerMember && memberLocation(partnerMember)));
+          partnerChip.classList.toggle('hidden', !partnerMember);
+        }
+        syncMapViewChips();
 
         initMap()
           .then(() => {
@@ -4317,6 +4498,11 @@
       document.getElementById('locShareBtn').addEventListener('click', () => {
         setShareLocation(true);
       });
+
+      // 지도에서 내 위치 / 상대방 위치 / 둘 다 보기
+      document.getElementById('viewMeBtn').addEventListener('click', () => focusMapView('me'));
+      document.getElementById('viewPartnerBtn').addEventListener('click', () => focusMapView('partner'));
+      document.getElementById('viewBothBtn').addEventListener('click', () => focusMapView('both'));
 
       document.getElementById('geoAutoToggle').addEventListener('change', (e) => {
         const me = getCurrentMember();

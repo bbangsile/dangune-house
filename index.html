@@ -779,6 +779,9 @@
     }
     .geo-item-del.warn { background: var(--danger); color: #fff; border-color: var(--danger); }
     .geo-now { margin: 10px 2px 0; font-size: 12px; font-weight: 700; line-height: 1.45; color: var(--sage); }
+    .geo-preset-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+    .geo-preset-label { font-size: 11.5px; font-weight: 700; color: var(--text-muted); margin-right: 2px; }
+    .geo-preset-row .chip { padding: 7px 12px; font-size: 13px; }
     .geo-add { display: flex; flex-direction: column; }
     .geo-add .input { width: 100%; }
     .geo-add-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
@@ -950,7 +953,7 @@
           <h2 class="section-title">📍 장소별 자동 상태</h2>
           <span id="geoAutoBadge" class="loc-badge">켜짐</span>
         </div>
-        <p class="loc-limit" style="margin-top:0;">집·회사처럼 자주 가는 곳을 등록해 두면, 그 반경 안에 들어올 때 상태가 자동으로 바뀌어요. 앱이 켜져 있을 때 위치가 갱신되면 동작하고, 장소와 설정은 이 폰에만 저장돼요(가족 데이터에는 올리지 않음).</p>
+        <p class="loc-limit" style="margin-top:0;">집·회사처럼 자주 가는 곳을 등록해 두면, 그 반경 안에 들어올 때와 그곳에서 멀어질 때 상태가 자동으로 바뀌어요. 앱이 켜져 있을 때 위치가 갱신되면 동작하고, 장소와 설정은 이 폰에만 저장돼요(가족 데이터에는 올리지 않음).</p>
 
         <div class="profile-row">
           <div class="profile-row-text">
@@ -966,7 +969,7 @@
         <div class="profile-row" style="margin-top:8px;">
           <div class="profile-row-text">
             <div class="profile-row-title">장소를 벗어나면 🚗 이동 중</div>
-            <div class="profile-row-sub">등록한 장소에서 나가면 상태를 '이동 중이에요'로 바꿔요.</div>
+            <div class="profile-row-sub">'멀어지면' 상태를 정하지 않은 장소에서 나갈 때만 '이동 중이에요'로 바꿔요.</div>
           </div>
           <label class="switch">
             <input id="geoMoveToggle" type="checkbox" aria-label="장소를 벗어나면 이동 중으로 자동 변경" />
@@ -980,14 +983,23 @@
         <details id="geoAddDetails" class="identity-details">
           <summary>➕ 장소 추가</summary>
           <div class="geo-add">
+            <div class="geo-preset-row">
+              <span class="geo-preset-label">빠른 채우기</span>
+              <button type="button" id="geoPresetHome" class="chip">🏠 집</button>
+              <button type="button" id="geoPresetWork" class="chip">🏢 회사</button>
+            </div>
             <input id="geoPlaceName" class="input" type="text" maxlength="12" autocomplete="off" placeholder="장소 이름 (예: 집, 회사)" />
+            <div class="field-sub">이름을 '집'이나 '회사'로 적으면 아래 상태도 알아서 맞춰 드려요.</div>
             <div class="geo-add-row">
               <button type="button" id="geoUseCurrentBtn" class="muted-btn">📍 현재 위치로 지정</button>
               <button type="button" id="geoUseMapBtn" class="muted-btn">🗺️ 지도 가운데로 지정</button>
             </div>
             <div id="geoCoordText" class="field-sub" style="margin-top:8px;">위치를 아직 정하지 않았어요</div>
-            <label class="field-label" for="geoStatusSelect">들어가면 바꿀 상태</label>
+            <label class="field-label" for="geoStatusSelect">도착하면 바꿀 상태</label>
             <select id="geoStatusSelect" class="input"></select>
+            <label class="field-label" for="geoLeaveStatusSelect">멀어지면 바꿀 상태</label>
+            <select id="geoLeaveStatusSelect" class="input"></select>
+            <div class="field-sub">'안 바꿈'으로 두면 이 장소에서 멀어져도 상태를 그대로 두어요.</div>
             <label class="field-label" for="geoRadiusSelect">반경</label>
             <select id="geoRadiusSelect" class="input">
               <option value="100">100m</option>
@@ -1189,6 +1201,7 @@
         '🌙 늦게 들어가요',
         '🚗 이동 중이에요',
         '💻 일하고 있어요',
+        '💼 퇴근 중이에요',
         '💼 퇴근했어요',
         '🍻 술 한잔해요',
         '📚 공부 중이에요',
@@ -3754,6 +3767,8 @@
         if (typeof c.enabled !== 'boolean') c.enabled = true;
         if (typeof c.moveOutside !== 'boolean') c.moveOutside = false;
         if (!Array.isArray(c.places)) c.places = [];
+        // 예전에 저장한 장소에는 '멀어지면' 상태가 없습니다. 없으면 빈 값(안 바꿈)으로 맞춥니다.
+        c.places.forEach((p) => { if (p && typeof p.leaveStatus !== 'string') p.leaveStatus = ''; });
         if (c.lastPlaceId === undefined) c.lastPlaceId = null;
         return c;
       }
@@ -3815,16 +3830,24 @@
       }
 
       // 자동 변경 (장소 진입 / 장소 이탈) — 너무 잦거나 방금 직접 바꾼 상태는 건드리지 않습니다.
-      async function autoChangeStatus(target, placeName) {
+      // kind: 'arrive'(도착) | 'leave'(멀어짐, 장소별 '멀어지면' 상태이거나 전체 이동 중 상태)
+      async function autoChangeStatus(target, placeName, kind) {
         const me = getCurrentMember();
         if (!me || !target) return;
         if (me.status === target) return;                              // 이미 같음 → DB 쓰기 없음
         if (Date.now() - lastManualStatusAt < GEO_MANUAL_GRACE_MS) return;
         if (Date.now() - lastAutoStatusAt < GEO_MIN_GAP_MS) return;
         lastAutoStatusAt = Date.now();
-        const toast = placeName
-          ? "📍 '" + placeName + "' 도착으로 상태가 '" + target + "'로 바뀌었어요"
-          : "📍 등록한 장소를 벗어나 상태가 '" + target + "'로 바뀌었어요";
+        let toast;
+        if (kind === 'leave') {
+          toast = placeName
+            ? "📍 '" + placeName + "'에서 멀어져 상태가 '" + target + "'로 바뀌었어요"
+            : "📍 등록한 장소를 벗어나 상태가 '" + target + "'로 바뀌었어요";
+        } else {
+          toast = placeName
+            ? "📍 '" + placeName + "' 도착으로 상태가 '" + target + "'로 바뀌었어요"
+            : "📍 등록한 장소 안에 들어와 상태가 '" + target + "'로 바뀌었어요";
+        }
         const ok = await applyStatus(target, { toast: toast });
         if (!ok) lastAutoStatusAt = 0;
       }
@@ -3855,9 +3878,16 @@
         renderGeoAutoSection();
 
         if (match) {
-          autoChangeStatus(match.place.status, match.place.name);
-        } else if (cfgM.moveOutside && prevId) {
-          autoChangeStatus(GEO_MOVING_STATUS, '');
+          autoChangeStatus(match.place.status, match.place.name, 'arrive');
+        } else if (prevId) {
+          // 나간 장소에 '멀어지면' 상태가 있으면 그것으로, 없으면 전체 '이동 중' 스위치가 켜졌을 때만 바꿉니다.
+          const prevPlace = places.find((p) => p.id === prevId) || cfgM.places.find((p) => p.id === prevId);
+          const leaveStatus = prevPlace && prevPlace.leaveStatus ? prevPlace.leaveStatus : '';
+          if (leaveStatus) {
+            autoChangeStatus(leaveStatus, prevPlace.name, 'leave');
+          } else if (cfgM.moveOutside) {
+            autoChangeStatus(GEO_MOVING_STATUS, '', 'leave');
+          }
         }
       }
 
@@ -3929,6 +3959,7 @@
         if (!me) return;
         const nameEl = document.getElementById('geoPlaceName');
         const statusEl = document.getElementById('geoStatusSelect');
+        const leaveEl = document.getElementById('geoLeaveStatusSelect');
         const radiusEl = document.getElementById('geoRadiusSelect');
         if (!nameEl || !statusEl || !radiusEl) return;
         const name = String(nameEl.value || '').trim();
@@ -3953,11 +3984,14 @@
           lat: geoPendingCoord.lat,
           lng: geoPendingCoord.lng,
           radius: GEO_RADIUS_CHOICES.indexOf(radius) >= 0 ? radius : GEO_DEFAULT_RADIUS,
-          status: statusEl.value || STATUS_OPTIONS[0]
+          status: statusEl.value || STATUS_OPTIONS[0],
+          leaveStatus: (leaveEl && leaveEl.value) ? leaveEl.value : ''
         };
         cfgM.places.push(place);
         saveGeoAutoState();
         nameEl.value = '';
+        geoStatusTouched = false;
+        geoLeaveTouched = false;
         geoPendingCoord = null;
         const coordEl = document.getElementById('geoCoordText');
         if (coordEl) coordEl.textContent = '위치를 아직 정하지 않았어요';
@@ -4008,7 +4042,7 @@
         // 5초마다 다시 그리는 화면에서 장소 목록을 매번 새로 만들면 × 버튼을 누르는
         // 도중에 버튼이 바뀌어 누름이 먹히지 않습니다. 내용이 같으면 그대로 둡니다.
         const listSig = me.id + '|' + (geoPendingDeleteId || '') + '|' +
-          places.map((p) => p.id + ':' + (p.name || '') + ':' + (p.status || '') + ':' + geoPlaceRadius(p)).join('~');
+          places.map((p) => p.id + ':' + (p.name || '') + ':' + (p.status || '') + ':' + (p.leaveStatus || '') + ':' + geoPlaceRadius(p)).join('~');
         if (listSig === geoListSig) return;
         geoListSig = listSig;
 
@@ -4032,9 +4066,15 @@
           nameEl.textContent = '📍 ' + (p.name || '장소');
           const sub = document.createElement('div');
           sub.className = 'geo-item-sub';
-          sub.textContent = (p.status || '상태 없음') + ' · 반경 ' + geoPlaceRadius(p) + 'm';
+          sub.textContent = '도착 → ' + (p.status || '상태 없음') + ' · 반경 ' + geoPlaceRadius(p) + 'm';
           main.appendChild(nameEl);
           main.appendChild(sub);
+          if (p.leaveStatus) {
+            const subLeave = document.createElement('div');
+            subLeave.className = 'geo-item-sub';
+            subLeave.textContent = '멀어지면 → ' + p.leaveStatus;
+            main.appendChild(subLeave);
+          }
 
           const del = document.createElement('button');
           del.type = 'button';
@@ -4072,6 +4112,56 @@
           });
           statusEl.value = '🏠 집에 있어요';
         }
+        const leaveEl = document.getElementById('geoLeaveStatusSelect');
+        if (leaveEl && !leaveEl.options.length) {
+          const none = document.createElement('option');
+          none.value = '';
+          none.textContent = '안 바꿈 (그대로 둠)';
+          leaveEl.appendChild(none);
+          STATUS_OPTIONS.forEach((opt) => {
+            const o = document.createElement('option');
+            o.value = opt;
+            o.textContent = opt;
+            leaveEl.appendChild(o);
+          });
+          leaveEl.value = '';
+        }
+      }
+
+      // 🏠/🏢 빠른 채우기·이름 자동 채움
+      // 사용자가 직접 상태를 고르기 전까지만 추천값으로 맞춥니다.
+      let geoStatusTouched = false;   // '도착하면' select를 직접 바꿈
+      let geoLeaveTouched = false;    // '멀어지면' select를 직접 바꿈
+
+      function geoPresetForName(name) {
+        if (name === '집') return { name: '집', status: '🏠 집에 있어요', leave: '' };
+        if (name === '회사') return { name: '회사', status: '💻 일하고 있어요', leave: '💼 퇴근 중이에요' };
+        return null;
+      }
+
+      function applyGeoPreset(kind) {
+        const nameEl = document.getElementById('geoPlaceName');
+        const statusEl = document.getElementById('geoStatusSelect');
+        const leaveEl = document.getElementById('geoLeaveStatusSelect');
+        if (!nameEl || !statusEl || !leaveEl) return;
+        const preset = geoPresetForName(kind === 'work' ? '회사' : '집');
+        if (!preset) return;
+        nameEl.value = preset.name;
+        statusEl.value = preset.status;
+        leaveEl.value = preset.leave;
+        geoStatusTouched = false;
+        geoLeaveTouched = false;
+      }
+
+      function autoFillGeoStatusFromName() {
+        const nameEl = document.getElementById('geoPlaceName');
+        const statusEl = document.getElementById('geoStatusSelect');
+        const leaveEl = document.getElementById('geoLeaveStatusSelect');
+        if (!nameEl || !statusEl || !leaveEl) return;
+        const preset = geoPresetForName(String(nameEl.value || '').trim());
+        if (!preset) return;
+        if (!geoStatusTouched) statusEl.value = preset.status;
+        if (!geoLeaveTouched) leaveEl.value = preset.leave;
       }
 
       /* ---------- 🔔 근처 알림 ---------- */
@@ -4449,7 +4539,8 @@
             radius: 4, color: '#4a7c59', weight: 2, fillColor: '#ffffff', fillOpacity: 1
           });
           const tip = document.createElement('span');
-          tip.textContent = '📍 ' + (p.name || '장소') + ' · ' + (p.status || '');
+          tip.textContent = '📍 ' + (p.name || '장소') + ' · 도착 ' + (p.status || '') +
+            (p.leaveStatus ? ' · 멀어지면 ' + p.leaveStatus : '');
           dot.bindTooltip(tip, { direction: 'top', offset: [0, -6], className: 'loc-tooltip' });
           dot.addTo(locMap);
           locPlaceLayers.push(dot);
@@ -4683,6 +4774,11 @@
 
       document.getElementById('geoUseCurrentBtn').addEventListener('click', useCurrentLocationForPlace);
       document.getElementById('geoUseMapBtn').addEventListener('click', useMapCenterForPlace);
+      document.getElementById('geoPresetHome').addEventListener('click', () => applyGeoPreset('home'));
+      document.getElementById('geoPresetWork').addEventListener('click', () => applyGeoPreset('work'));
+      document.getElementById('geoPlaceName').addEventListener('input', autoFillGeoStatusFromName);
+      document.getElementById('geoStatusSelect').addEventListener('change', () => { geoStatusTouched = true; });
+      document.getElementById('geoLeaveStatusSelect').addEventListener('change', () => { geoLeaveTouched = true; });
       document.getElementById('geoAddBtn').addEventListener('click', addGeoPlace);
       document.getElementById('geoPlaceName').addEventListener('keydown', (e) => {
         if (e.key === 'Enter') { e.preventDefault(); addGeoPlace(); }

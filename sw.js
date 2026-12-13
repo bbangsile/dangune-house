@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dangune-house-v21';
+const CACHE_NAME = 'dangune-house-v22';
 
 // config.js 를 그대로 읽어서 Supabase 주소/키를 앱과 똑같이 씁니다.
 // (config.js 는 window 대신 self 에도 값을 넣어 두기 때문에 워커에서도 읽힙니다)
@@ -233,8 +233,8 @@ function buildPushSummary(data, nowMs) {
   return { title: newest.title, body: newest.body };
 }
 
-// 🗓 내일 일정 미리 알림 — 한국 시간(Asia/Seoul, UTC+9) 기준 날짜
-// 서버·폰 시간대와 상관없이 항상 한국 날짜로 '내일'을 계산합니다.
+// 🗓 일정 알림(오늘·내일) — 한국 시간(Asia/Seoul, UTC+9) 기준 날짜
+// 서버·폰 시간대와 상관없이 항상 한국 날짜로 '오늘'/'내일'을 계산합니다.
 const SEOUL_UTC_OFFSET_MS = 9 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -254,16 +254,35 @@ function eventLine(ev) {
   return title + ' (' + (hm || '종일') + ')';
 }
 
-// 내일 일정 요약: 1건이면 그대로, 2건 이상이면
-// "첫 일정 외 N건: 둘째 일정"으로 한눈에 들어오게 정리합니다.
-function buildTomorrowSummary(events) {
+// 일정 요약 공통 포맷: 1건이면 그대로, 2건 이상이면
+// "첫 일정 (09:10) 외 N건: 둘째 일정 (종일)"으로 한눈에 들어오게 정리합니다.
+// 일정이 없으면 null. (제목만 바꿔 오늘/내일 요약이 같이 씁니다)
+function formatEventSummary(events, title) {
   const list = (events || []).filter((ev) => ev && clipText(ev.title, 50));
   if (!list.length) return null;
   const lines = list.map(eventLine);
   const body = lines.length === 1
     ? lines[0]
     : lines[0] + ' 외 ' + (lines.length - 1) + '건: ' + lines[1];
-  return { title: '📅 내일 일정', body: clipText(body, 90) };
+  return { title, body: clipText(body, 90) };
+}
+
+// 🌅 오늘 일정 (매일 아침 8시 알림)
+function buildTodaySummary(events) {
+  return formatEventSummary(events, '🌅 오늘 일정');
+}
+
+// 📅 내일 일정 (매일 저녁 8시 알림)
+function buildTomorrowSummary(events) {
+  return formatEventSummary(events, '📅 내일 일정');
+}
+
+// 한국 시간 기준 오전(05:00~11:59)인지.
+// 아침 8시 알림은 오늘 일정, 그 밖의 시간(저녁 8시 등)은 내일 일정을 띄웁니다.
+function isSeoulMorning(nowMs) {
+  const now = typeof nowMs === 'number' ? nowMs : Date.now();
+  const hour = new Date(now + SEOUL_UTC_OFFSET_MS).getUTCHours();
+  return hour >= 5 && hour < 12;
 }
 
 async function fetchPushSummary() {
@@ -288,14 +307,17 @@ async function fetchPushSummary() {
   const recent = buildPushSummary({ messages, todos, events, members, comments }, Date.now());
   if (recent) return recent;
 
-  // 2) 없으면(예: 매일 저녁 8시 '내일 일정 미리 알림' 푸시) 내일 일정으로 알립니다.
+  // 2) 없으면 일정 알림입니다. 한국 시간 오전(05:00~11:59)에는 '오늘 일정'(아침 8시 알림),
+  //    그 밖의 시간에는 '내일 일정'(저녁 8시 알림)을 띄웁니다.
   //    family_events 에는 target_member 컬럼이 없어(있으면 400) 제목·날짜·시간만 읽습니다.
-  const tomorrow = seoulDateKey(1);
-  const tomorrowEvents = await get(
-    'family_events?select=title,event_date,event_time&event_date=eq.' + encodeURIComponent(tomorrow) +
+  const morning = isSeoulMorning();
+  const dayKey = morning ? seoulDateKey(0) : seoulDateKey(1);
+  const dayEvents = await get(
+    'family_events?select=title,event_date,event_time&event_date=eq.' + encodeURIComponent(dayKey) +
     '&order=event_time.asc.nullslast,created_at.asc'
   );
-  return buildTomorrowSummary(tomorrowEvents);
+  // 오늘 일정이 없을 때는 내일 일정으로 넘어가지 않습니다. (없는 날 아침에 내일 일정을 띄우면 헷갈림)
+  return morning ? buildTodaySummary(dayEvents) : buildTomorrowSummary(dayEvents);
 }
 
 function withTimeout(promise, ms) {

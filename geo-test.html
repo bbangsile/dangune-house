@@ -19,7 +19,7 @@
 <iframe id="app" width="390" height="844"></iframe>
 <script>
 (function () {
-  var APP_URL = './index.html?x=geotest2';
+  var APP_URL = './index.html?x=geotest3';
   var HOME = { lat: 37.5000, lng: 127.0300 };   // 집
   var WORK = { lat: 37.5100, lng: 127.0400 };   // 회사 (약 1.4km)
   var FAR  = { lat: 37.5400, lng: 127.0700 };   // 둘 다에서 멀리
@@ -147,18 +147,18 @@
     if (!ready) { log('load failed'); return; }
     await sleep(1800);
 
-    // 기존 장소 정리
-    for (var i = 0; i < 6; i++) {
+    // 기존 장소 정리 (위치 탭을 연 뒤 목록이 그려진 다음에)
+    q('.tab-btn[data-tab="location"]').click();
+    await sleep(900);
+    for (var i = 0; i < 14; i++) {
       var del = D().querySelector('.geo-item-del');
       if (!del) break;
-      del.click(); await sleep(150);
+      del.click(); await sleep(250);
       var del2 = D().querySelector('.geo-item-del.warn');
-      if (del2) { del2.click(); await sleep(300); }
+      if (del2) { del2.click(); await sleep(450); }
     }
-
-    q('.tab-btn[data-tab="location"]').click();
-    await sleep(800);
     rec('장소 목록 비어 있음', placeRows().length === 0, JSON.stringify(placeRows()));
+    if (placeRows().length > 0) { log('기존 장소를 지우지 못해 중단'); window.__RESULT = { error: 'cleanup' }; return; }
 
     var mv = byId('geoMoveToggle');
     if (mv && mv.checked) { mv.click(); await sleep(300); }

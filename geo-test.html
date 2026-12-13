@@ -14,30 +14,38 @@
 </head>
 <body>
 <h1>📍 장소별 자동 상태 — 도착/이탈 로직 테스트</h1>
-<p class="note">배포된 index.html을 390x844 프레임에 그대로 띄우고, GPS만 가짜로 넣어 도착·이탈 동작을 확인합니다. Supabase 쓰기(POST/PATCH/DELETE)는 전부 차단해서 실제 가족 데이터는 바뀌지 않습니다.</p>
+<p class="note">배포된 index.html을 390x844 프레임에 그대로 띄우고, GPS만 가짜로 넣어 도착·이탈 동작을 확인합니다. Supabase 쓰기(POST/PATCH/DELETE)는 전부 차단하고, family_members 조회 응답만 테스트용으로 바꿔 실제 가족 데이터는 건드리지 않습니다.</p>
 <div id="log">starting…</div>
 <iframe id="app" width="390" height="844"></iframe>
 <script>
 (function () {
-  var APP_URL = './index.html?x=geotest';
+  var APP_URL = './index.html?x=geotest2';
   var HOME = { lat: 37.5000, lng: 127.0300 };   // 집
-  var WORK = { lat: 37.5100, lng: 127.0400 };   // 회사 (약 1.4km 떨어짐)
+  var WORK = { lat: 37.5100, lng: 127.0400 };   // 회사 (약 1.4km)
   var FAR  = { lat: 37.5400, lng: 127.0700 };   // 둘 다에서 멀리
 
-  // 앱 스크립트보다 먼저 실행되는 앞부분: GPS 가짜 + Supabase 쓰기 차단 + SW 등록 무력화(자동 새로고침 방지)
+  // 앱 스크립트보다 먼저 실행: GPS 가짜 + Supabase 쓰기 차단 + 조회 응답 목킹 + SW 등록 무력화
   var PRE =
     "(function(){" +
-      "window.__geoTest={writes:[],pos:null,watch:null};" +
+      "var T=window.__geoTest={writes:[],pos:null,watch:null,mockStatus:null,mockId:null};" +
       "try{if(navigator.serviceWorker){navigator.serviceWorker.register=function(){return new Promise(function(){});};}}catch(e){}" +
       "var of=window.fetch?window.fetch.bind(window):null;" +
       "window.fetch=function(u,init){try{var url=(typeof u==='string')?u:(u&&u.url)||'';var m=((init&&init.method)||'GET').toUpperCase();" +
-        "if(url.indexOf('supabase.co')>=0&&m!=='GET'){window.__geoTest.writes.push({method:m,url:url,body:(init&&init.body)||''});" +
-        "return Promise.resolve(new Response('null',{status:200,headers:{'Content-Type':'application/json'}}));}}catch(e){}" +
+        "if(url.indexOf('supabase.co')>=0){" +
+          "if(m!=='GET'){T.writes.push({method:m,url:url,body:(init&&init.body)||''});" +
+            "if(url.indexOf('family_members')>=0){try{var b=JSON.parse(init.body||'{}');if(b&&b.status){T.mockStatus=b.status;" +
+              "var mm=url.match(/id=eq\\.([^&]+)/);if(mm)T.mockId=decodeURIComponent(mm[1]);}}catch(e){}}" +
+            "return Promise.resolve(new Response('null',{status:200,headers:{'Content-Type':'application/json'}}));}" +
+          "if(url.indexOf('family_members')>=0&&url.indexOf('select=*')>=0&&T.mockStatus){" +
+            "return of(u,init).then(function(res){return res.text().then(function(t){try{var arr=JSON.parse(t);" +
+              "if(Array.isArray(arr))arr.forEach(function(row){if(T.mockId?row.id===T.mockId:true){row.status=T.mockStatus;row.status_updated_at=new Date().toISOString();}});" +
+              "return new Response(JSON.stringify(arr),{status:res.status,headers:{'Content-Type':'application/json'}});}catch(e){return new Response(t,{status:res.status,headers:{'Content-Type':'application/json'}});}});});}" +
+        "}}catch(e){}" +
         "return of(u,init);};" +
-      "function dv(s){var p=window.__geoTest.pos;if(!p||typeof s!=='function')return;setTimeout(function(){" +
+      "function dv(s){var p=T.pos;if(!p||typeof s!=='function')return;setTimeout(function(){" +
         "try{s({coords:{latitude:p.lat,longitude:p.lng,accuracy:10},timestamp:Date.now()});}catch(e){}},20);}" +
-      "window.__fakePosition=function(lat,lng){window.__geoTest.pos={lat:lat,lng:lng};dv(window.__geoTest.watch);return true;};" +
-      "if(navigator.geolocation){navigator.geolocation.watchPosition=function(s){window.__geoTest.watch=s;dv(s);return 4242;};" +
+      "window.__fakePosition=function(lat,lng){T.pos={lat:lat,lng:lng};dv(T.watch);return true;};" +
+      "if(navigator.geolocation){navigator.geolocation.watchPosition=function(s){T.watch=s;dv(s);return 4242;};" +
         "navigator.geolocation.getCurrentPosition=function(s){dv(s);};navigator.geolocation.clearWatch=function(){};}" +
     "})();";
 
@@ -78,7 +86,7 @@
       return el.textContent.replace(/\s+/g, ' ').trim();
     });
   }
-  function childWrites() {
+  function memberWrites() {
     var w = W().__geoTest ? W().__geoTest.writes : [];
     return w.filter(function (x) { return x.url.indexOf('family_members') >= 0; });
   }
@@ -98,7 +106,7 @@
     var details = byId('geoAddDetails');
     if (details) details.open = true;
     await sleep(150);
-    await setPos(pos);                       // '현재 위치로 지정'이 쓸 위치
+    await setPos(pos);
     byId(presetId).click();
     await sleep(200);
     var name = byId('geoPlaceName').value;
@@ -113,6 +121,16 @@
     await sleep(1000);
   }
 
+  function fire(el, type) {
+    var Ev = frame.contentWindow.Event;
+    el.dispatchEvent(new Ev(type, { bubbles: true }));
+  }
+  function typeName(text) {
+    var el = byId('geoPlaceName');
+    el.value = text;
+    fire(el, 'input');
+  }
+
   (async function run() {
     log('t0 ' + new Date().toISOString());
     var html = await fetch(APP_URL, { cache: 'no-store' }).then(function (r) { return r.text(); });
@@ -121,15 +139,13 @@
       'len=' + html.length);
 
     var injected = html.replace('<head>', '<head><script>' + PRE + '<' + '/script>');
-    rec('테스트 주입 성공(가짜 GPS)', injected.length > html.length + 800, 'delta=' + (injected.length - html.length));
+    rec('테스트 주입 성공(가짜 GPS·DB 쓰기 차단)', injected.length > html.length + 800, 'delta=' + (injected.length - html.length));
     frame.srcdoc = injected;
-    var ready = await until(function () {
-      var q1 = byId('quickStatusChips');
-      return q1 && q1.children.length > 0;
-    }, 25000);
+
+    var ready = await until(function () { var c = byId('quickStatusChips'); return c && c.children.length > 0; }, 25000);
     rec('앱 화면 로드', !!ready);
     if (!ready) { log('load failed'); return; }
-    await sleep(1500);
+    await sleep(1800);
 
     // 기존 장소 정리
     for (var i = 0; i < 6; i++) {
@@ -145,14 +161,14 @@
     rec('장소 목록 비어 있음', placeRows().length === 0, JSON.stringify(placeRows()));
 
     var mv = byId('geoMoveToggle');
-    if (mv && mv.checked) { mv.click(); await sleep(300); }        // 전체 '이동 중' 스위치는 꺼 두고, 장소별 '멀어지면'만 확인
+    if (mv && mv.checked) { mv.click(); await sleep(300); }
     var tg = byId('geoAutoToggle');
     if (tg && !tg.checked) { tg.click(); await sleep(300); }
     rec('위치 기반 자동 상태 켜짐', byId('geoAutoToggle').checked);
-    rec('전체 이동 중 스위치 꺼짐', !byId('geoMoveToggle').checked);
+    rec('전체 이동 중 스위치 꺼짐(장소별 설정만 확인)', !byId('geoMoveToggle').checked);
     rec('GPS 콜백 연결', !!(W().__geoTest && W().__geoTest.watch));
 
-    // 1) 집 추가 (현재 상태가 '🏠 집에 있어요'라서 변화 없음이 정상)
+    // 1) 집 추가 — 현재 상태가 '🏠 집에 있어요'라서 변화 없음이 정상
     await addPlace('geoPresetHome', HOME, '집', '🏠 집에 있어요', '');
     var rows1 = placeRows();
     rec('저장된 장소 목록에 집 표시', rows1.some(function (t) { return t.indexOf('집') >= 0 && t.indexOf('도착 → 🏠 집에 있어요') >= 0; }), rows1.join(' / '));
@@ -160,7 +176,7 @@
     rec('집은 멀어지면 표시 없음', idxHome >= 0 && rows1[idxHome].indexOf('멀어지면') < 0, rows1[idxHome] || '');
     rec('집 도착: 이미 같은 상태라 그대로', curStatus() === '🏠 집에 있어요', 'status=' + curStatus());
     await sleep(500);
-    rec('집 도착: 가족 데이터 쓰기 없음', childWrites().length === 0, 'family_members writes=' + childWrites().length);
+    rec('집 도착: 가족 데이터 쓰기 없음', memberWrites().length === 0, 'family_members writes=' + memberWrites().length);
 
     // 2) 회사 추가 → 도착 상태 변경
     await addPlace('geoPresetWork', WORK, '회사', '💻 일하고 있어요', '💼 퇴근 중이에요');
@@ -172,7 +188,7 @@
     var t2 = await waitToast(2500);
     rec('회사 도착 토스트 문구', t2 === "📍 '회사' 도착으로 상태가 '💻 일하고 있어요'로 바뀌었어요", 'toast=' + t2);
     rec('회사 도착 상태 반영', curStatus() === '💻 일하고 있어요', 'status=' + curStatus());
-    rec('회사 도착: DB 쓰기 1건(PATCH 차단)', childWrites().length === 1, 'writes=' + JSON.stringify(childWrites().map(function (w) { return w.method + ' ' + (w.body || ''); })));
+    rec('회사 도착: family_members PATCH 1건(차단됨)', memberWrites().length === 1, 'writes=' + JSON.stringify(memberWrites().map(function (w) { return w.method + ' ' + (w.body || ''); })));
 
     // 3) 회사에서 멀어짐 → '💼 퇴근 중이에요'
     await sleep(32000);
@@ -191,17 +207,50 @@
     // 5) 전체 '이동 중' 스위치: '멀어지면'이 없는 집에서 나갈 때만 동작
     await sleep(32000);
     byId('geoMoveToggle').click();
-    await sleep(3200);                       // 스위치 토스트가 사라질 때까지
+    await sleep(3200);
     await setPos(FAR);
     var t5 = await waitToast(2500);
     rec('집 이탈 + 전체 스위치 → 이동 중', t5 === "📍 등록한 장소를 벗어나 상태가 '🚗 이동 중이에요'로 바뀌었어요", 'toast=' + t5);
     rec('전체 스위치 상태 반영', curStatus() === '🚗 이동 중이에요', 'status=' + curStatus());
 
+    // 6) 이름 타이핑 자동 채움 (input 이벤트)
+    byId('geoMoveToggle').click();
+    await sleep(200);
+    byId('geoAddDetails').open = true;
+    await sleep(200);
+    typeName('회사');
+    await sleep(200);
+    rec('이름 "회사" 타이핑 → 도착 자동', byId('geoStatusSelect').value === '💻 일하고 있어요', 'arrive=' + byId('geoStatusSelect').value);
+    rec('이름 "회사" 타이핑 → 멀어지면 자동', byId('geoLeaveStatusSelect').value === '💼 퇴근 중이에요', 'leave=' + byId('geoLeaveStatusSelect').value);
+    typeName('');
+    await sleep(150);
+    byId('geoPresetHome').click();
+    await sleep(150);
+    typeName('회사');    // 프리셋(집) 뒤에 '회사' 타이핑 → 자동 채움
+    await sleep(200);
+    rec('프리셋 뒤 타이핑도 자동 채움', byId('geoLeaveStatusSelect').value === '💼 퇴근 중이에요', 'leave=' + byId('geoLeaveStatusSelect').value);
+    // 직접 select를 바꾼 뒤에는 자동 채움이 덮지 않음
+    var sel = byId('geoStatusSelect');
+    sel.value = '📚 공부 중이에요';
+    fire(sel, 'change');
+    typeName('');
+    await sleep(100);
+    typeName('회사');
+    await sleep(200);
+    rec('직접 고른 도착 상태는 유지', byId('geoStatusSelect').value === '📚 공부 중이에요', 'arrive=' + byId('geoStatusSelect').value);
+    rec('직접 고르지 않은 멀어지면은 자동 채움', byId('geoLeaveStatusSelect').value === '💼 퇴근 중이에요', 'leave=' + byId('geoLeaveStatusSelect').value);
+
+    // 7) 스크린샷용: 회사 프리셋 상태로 폼을 열어 둠
+    typeName('');
+    byId('geoPresetWork').click();
+    await sleep(200);
+    byId('geoCoordText').scrollIntoView({ block: 'center' });
+    await sleep(300);
+
     var passes = R.filter(function (r) { return r.pass; }).length;
     log('');
     log('결과: ' + passes + ' / ' + R.length + ' 통과');
-    log('차단된 쓰기(실제 DB 무변경): ' + JSON.stringify(allWrites().map(function (w) { return w.method + ' ' + w.url.split('/rest/v1/')[1]; })));
-    log('places(localStorage): ' + JSON.stringify(W().__geoTest ? 'geo state saved' : 'n/a'));
+    log('차단된 Supabase 쓰기: ' + JSON.stringify(allWrites().map(function (w) { return w.method + ' ' + w.url.split('/rest/v1/')[1]; })));
     log('done ' + new Date().toISOString());
     document.title = '결과 ' + passes + '/' + R.length;
     window.__RESULT = { pass: passes, total: R.length, results: R, writes: allWrites() };

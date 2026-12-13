@@ -29,6 +29,18 @@
       --ochre: #c88a2b;
       --ochre-soft: #fbf2df;
       --danger: #c94a4a;
+      /* 🎨 일정 대상별 색 (단덕후 = 파랑 · 현덕후 = 핑크로즈 · 같이 = 에메랄드)
+         공휴일(빨강)과 겹치지 않게 현덕후는 로즈핑크 계열로 둡니다. */
+      --who-hyungoo: #3b82f6;
+      --who-hyungoo-soft: #eff6ff;
+      --who-hyungoo-ink: #1d4ed8;
+      --who-danjeong: #db2777;
+      --who-danjeong-soft: #fdf2f8;
+      --who-danjeong-ink: #be185d;
+      --who-all: #0f9d78;
+      --who-all-soft: #ecfdf5;
+      --who-all-ink: #047857;
+      --who-badge-ink: #ffffff;
       --shadow: 0 2px 10px rgba(44, 36, 30, 0.06);
       --radius: 18px;
     }
@@ -48,6 +60,16 @@
         --ochre: #e0a648;
         --ochre-soft: #332919;
         --danger: #e26868;
+        --who-hyungoo: #60a5fa;
+        --who-hyungoo-soft: #182437;
+        --who-hyungoo-ink: #bfdbfe;
+        --who-danjeong: #f472b6;
+        --who-danjeong-soft: #331b26;
+        --who-danjeong-ink: #fbcfe8;
+        --who-all: #34d399;
+        --who-all-soft: #122a22;
+        --who-all-ink: #a7f3d0;
+        --who-badge-ink: #10151c;
         --shadow: 0 2px 12px rgba(0, 0, 0, 0.3);
       }
     }
@@ -385,6 +407,17 @@
       border-radius: 12px; padding: 10px 12px; font-family: inherit; font-size: 16px; outline: none;
     }
     .input:focus { border-color: var(--accent); background: var(--surface); }
+    /* 대상 선택 칩(select)도 같은 색 힌트를 줍니다 */
+    .input.event-who-select, .input.ev-edit-who { font-weight: 700; }
+    .input.event-who-select.who-hyungoo, .input.ev-edit-who.who-hyungoo {
+      border-color: var(--who-hyungoo); background: var(--who-hyungoo-soft); color: var(--who-hyungoo-ink);
+    }
+    .input.event-who-select.who-danjeong, .input.ev-edit-who.who-danjeong {
+      border-color: var(--who-danjeong); background: var(--who-danjeong-soft); color: var(--who-danjeong-ink);
+    }
+    .input.event-who-select.who-all, .input.ev-edit-who.who-all {
+      border-color: var(--who-all); background: var(--who-all-soft); color: var(--who-all-ink);
+    }
 
     .todo-list { display: flex; flex-direction: column; gap: 8px; }
     .todo-item {
@@ -456,11 +489,11 @@
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .cal-cell.is-selected .cal-holiday { color: #fff; }
-    .cal-dots { display: flex; align-items: center; gap: 2px; height: 6px; }
-    .cal-dot { width: 5px; height: 5px; border-radius: 50%; }
-    .cal-dot.who-all { background: var(--accent); }
-    .cal-dot.who-hyungoo { background: var(--sage); }
-    .cal-dot.who-danjeong { background: var(--blue); }
+    .cal-dots { display: flex; align-items: center; gap: 3px; height: 7px; }
+    .cal-dot { width: 6px; height: 6px; border-radius: 50%; }
+    .cal-dot.who-all { background: var(--who-all); }
+    .cal-dot.who-hyungoo { background: var(--who-hyungoo); }
+    .cal-dot.who-danjeong { background: var(--who-danjeong); }
     .cal-cell.is-today { border-color: var(--accent); }
     .cal-cell.is-today .cal-day { color: var(--accent); }
     .cal-cell.is-selected { background: var(--accent); border-color: var(--accent); }
@@ -477,10 +510,31 @@
     .ev-item {
       display: flex; align-items: flex-start; gap: 10px;
       padding: 10px 12px; border-radius: 14px; background: var(--surface-soft);
-      border-left: 4px solid var(--accent);
+      border-left: 5px solid var(--who-all);
     }
-    .ev-item.who-hyungoo { border-left-color: var(--sage); }
-    .ev-item.who-danjeong { border-left-color: var(--blue); }
+    .ev-item.who-hyungoo { border-left-color: var(--who-hyungoo); background: var(--who-hyungoo-soft); }
+    .ev-item.who-danjeong { border-left-color: var(--who-danjeong); background: var(--who-danjeong-soft); }
+    .ev-item.who-all { border-left-color: var(--who-all); background: var(--who-all-soft); }
+    /* 대상 배지 (단덕후 · 현덕후 · 같이) */
+    .ev-who-badge {
+      display: inline-block; margin-right: 2px; padding: 1px 8px 2px;
+      border-radius: 999px; background: var(--who-all); color: var(--who-badge-ink);
+      font-size: 10.5px; font-weight: 800; line-height: 1.5; letter-spacing: -0.2px;
+      white-space: nowrap; vertical-align: 1px;
+    }
+    .ev-who-badge.who-hyungoo { background: var(--who-hyungoo); }
+    .ev-who-badge.who-danjeong { background: var(--who-danjeong); }
+    /* 색상 범례 */
+    .cal-who-legend {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px;
+      margin-top: 9px; padding-top: 8px; border-top: 1px dashed var(--border);
+      font-size: 11.5px; font-weight: 700; color: var(--text-muted);
+    }
+    .cal-who-legend .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+    .cal-who-legend .legend-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .legend-dot.who-all { background: var(--who-all); }
+    .legend-dot.who-hyungoo { background: var(--who-hyungoo); }
+    .legend-dot.who-danjeong { background: var(--who-danjeong); }
     .ev-item.is-pickable { cursor: pointer; }
     .ev-time {
       font-size: 12.5px; font-weight: 800; color: var(--text-muted);
@@ -822,6 +876,7 @@
         </div>
         <div class="cal-weekdays" id="calWeekdays"></div>
         <div class="cal-grid" id="calGrid"></div>
+        <div id="calWhoLegend" class="cal-who-legend" aria-label="일정 색상 범례"></div>
       </section>
 
       <div class="grid">
@@ -2040,14 +2095,34 @@
         }
       }
 
+      // who 값은 보통 구성원 id('hyungoo'/'danjeong') 이지만, 예전에 이름('단덕후'/'현덕후:)')으로
+      // 들어간 일정도 있어서 이름도 같은 사람으로 보고 색을 맞춥니다. 그 밖의 값은 '같이'로 봅니다.
+      function whoKey(who) {
+        const v = String(who == null ? '' : who).trim();
+        if (!v || v === '같이' || v === 'all') return 'all';
+        let m = state.members.find((x) => x.id === v);
+        if (!m) m = state.members.find((x) => String(x.name || '').trim() === v);
+        if (m && (m.id === 'hyungoo' || m.id === 'danjeong')) return m.id;
+        return 'all';
+      }
+
       function whoLabel(who) {
-        if (!who || who === '같이') return '👨‍👩‍👧 같이';
-        const m = state.members.find((x) => x.id === who);
-        return m ? (m.emoji || '😊') + ' ' + m.name : who;
+        const key = whoKey(who);
+        if (key === 'all') return '👨‍👩‍👧 같이';
+        const m = state.members.find((x) => x.id === key);
+        if (m) return (m.emoji || '😊') + ' ' + m.name;
+        return key === 'hyungoo' ? '😊 단덕후' : '💕 현덕후:)';
       }
 
       function whoClass(who) {
-        return (who === 'hyungoo' || who === 'danjeong') ? 'who-' + who : 'who-all';
+        return 'who-' + whoKey(who);
+      }
+
+      // 대상 select 를 고른 색으로 틀어 줍니다 (등록 폼·수정 폼 공통)
+      function paintWhoSelect(sel) {
+        if (!sel) return;
+        sel.classList.remove('who-hyungoo', 'who-danjeong', 'who-all');
+        sel.classList.add('who-' + whoKey(sel.value));
       }
 
       function sortEvents(a, b) {
@@ -2084,6 +2159,38 @@
 
         const exists = Array.from(sel.options).some((o) => o.value === previous);
         sel.value = exists ? previous : '같이';
+        paintWhoSelect(sel);
+      }
+
+      // 달력 아래 한 줄 색상 범례 (이름은 구성원 설정을 따라갑니다)
+      let whoLegendSignature = '';
+      function renderWhoLegend() {
+        const el = document.getElementById('calWhoLegend');
+        if (!el) return;
+        const nameOf = (id, fallback) => {
+          const m = state.members.find((x) => x.id === id);
+          return (m && m.name) ? m.name : fallback;
+        };
+        const items = [
+          ['hyungoo', nameOf('hyungoo', '단덕후')],
+          ['danjeong', nameOf('danjeong', '현덕후:)')],
+          ['all', '같이']
+        ];
+        const sig = items.map((it) => it[0] + ':' + it[1]).join('|');
+        if (sig === whoLegendSignature) return;
+        whoLegendSignature = sig;
+        el.textContent = '';
+        items.forEach((it) => {
+          const wrap = document.createElement('span');
+          wrap.className = 'legend-item';
+          const dot = document.createElement('span');
+          dot.className = 'legend-dot who-' + it[0];
+          const label = document.createElement('span');
+          label.textContent = it[1];
+          wrap.appendChild(dot);
+          wrap.appendChild(label);
+          el.appendChild(wrap);
+        });
       }
 
       function renderCalendar() {
@@ -2195,7 +2302,11 @@
 
         const meta = document.createElement('div');
         meta.className = 'ev-meta';
-        meta.textContent = whoLabel(ev.who) + ' · ' + (ev.author_name || '가족') + ' 등록';
+        const whoBadge = document.createElement('span');
+        whoBadge.className = 'ev-who-badge ' + whoClass(ev.who);
+        whoBadge.textContent = whoLabel(ev.who);
+        meta.appendChild(whoBadge);
+        meta.appendChild(document.createTextNode(' ' + (ev.author_name || '가족') + ' 등록'));
 
         body.appendChild(title);
         body.appendChild(meta);
@@ -2325,7 +2436,7 @@
         form.appendChild(dateRow);
 
         const whoSelect = document.createElement('select');
-        whoSelect.className = 'input ev-edit-who';
+        whoSelect.className = 'input ev-edit-who ' + whoClass(cur.who);
         whoSelect.setAttribute('aria-label', '대상');
 
         const allOpt = document.createElement('option');
@@ -2342,7 +2453,14 @@
 
         const whoExists = Array.from(whoSelect.options).some((o) => o.value === cur.who);
         whoSelect.value = whoExists ? cur.who : '같이';
+        paintWhoSelect(whoSelect);
         form.appendChild(whoSelect);
+
+        // 대상을 바꾸면 폼 왼쪽 색띠와 select 색도 바로 따라갑니다.
+        whoSelect.addEventListener('change', () => {
+          form.className = 'ev-item ev-edit ' + whoClass(whoSelect.value);
+          paintWhoSelect(whoSelect);
+        });
 
         const hint = document.createElement('div');
         hint.className = 'event-hint hidden';
@@ -2550,6 +2668,7 @@
         calTabSignature = sig;
 
         renderCalendar();
+        renderWhoLegend();
         renderDayEvents();
         renderUpcoming();
 
@@ -2622,6 +2741,11 @@
         editingSource = '';
         editingDraft = null;
         renderCalendarTab();
+      });
+
+      // 등록 폼의 대상 select 색을 고른 값에 맞춰 바로 바꿉니다.
+      document.getElementById('eventWho').addEventListener('change', (e) => {
+        paintWhoSelect(e.target);
       });
 
       document.getElementById('eventForm').addEventListener('submit', async (e) => {

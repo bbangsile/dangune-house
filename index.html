@@ -2812,6 +2812,7 @@
 
       let myPos = null;              // 이 기기에서 확인한 내 위치 { lat, lng, accuracy, ts }
       let geoWatchId = null;
+      let geoStartPending = false; // startGeoWatch 가 권한 상태를 확인하는 중인지
       let geoPermission = 'unknown'; // unknown | requesting | granted | denied | error | unsupported
       let geoAutoStarted = false;
       let lastPush = { ts: 0, lat: null, lng: null };
@@ -3493,6 +3494,19 @@
         return typeof navigator !== 'undefined' && 'geolocation' in navigator;
       }
 
+      // 브라우저(또는 iOS 설정) 쪽 권한 상태를 물어봅니다. 지원하지 않으면 null.
+      function queryGeoPermission() {
+        if (typeof navigator === 'undefined' || !navigator.permissions || !navigator.permissions.query) {
+          return Promise.resolve(null);
+        }
+        try {
+          const p = navigator.permissions.query({ name: 'geolocation' });
+          return (p && typeof p.then === 'function') ? p.catch(() => null) : Promise.resolve(null);
+        } catch (_) {
+          return Promise.resolve(null);
+        }
+      }
+
       function startGeoWatch() {
         if (!geoSupported()) {
           geoPermission = 'unsupported';
@@ -3505,17 +3519,34 @@
           renderLocationTab(true);
           return;
         }
-        geoPermission = 'requesting';
-        try {
-          geoWatchId = navigator.geolocation.watchPosition(handleGeoPosition, handleGeoError, {
-            enableHighAccuracy: true,
-            maximumAge: 3000,
-            timeout: 15000
-          });
-        } catch (e) {
-          geoPermission = 'error';
-        }
-        renderLocationTab(true);
+        if (geoStartPending) return;
+        geoStartPending = true;
+        // 이미 권한이 거부된 상태라면 자동으로 다시 요청하지 않습니다. (권한 팝업 반복 방지)
+        queryGeoPermission().then((st) => {
+          geoStartPending = false;
+          if (st && st.state === 'denied') {
+            geoPermission = 'denied';
+            if (geoWatchId !== null) stopGeoWatch();
+            renderLocationTab(true);
+            return;
+          }
+          if (geoWatchId !== null || geoPermission === 'denied') {
+            // 기다리는 사이에 다른 경로로 이미 시작됐거나 권한이 거부됐습니다.
+            renderLocationTab(true);
+            return;
+          }
+          geoPermission = 'requesting';
+          try {
+            geoWatchId = navigator.geolocation.watchPosition(handleGeoPosition, handleGeoError, {
+              enableHighAccuracy: true,
+              maximumAge: 3000,
+              timeout: 15000
+            });
+          } catch (e) {
+            geoPermission = 'error';
+          }
+          renderLocationTab(true);
+        });
       }
 
       function stopGeoWatch() {
@@ -3562,6 +3593,7 @@
       function handleGeoError(err) {
         geoPendingWant = false;
         if (err && err.code === 1) {
+          // 사용자가 권한을 거부했습니다. 감시를 확실히 끄고, 직접 재시도하기 전까지는 다시 요청하지 않습니다.
           geoPermission = 'denied';
           stopGeoWatch();
         } else {
@@ -4934,17 +4966,12 @@
         renderLocationTab(true);
       });
 
-      // 5초마다: 상대의 마지막 위치를 새로 받아오고, 내 위치가 오래됐으면 한 번 더 확인한 뒤
-      // 설정한 거리 안으로 들어왔는지 계산합니다. (아이폰은 앱이 켜져 있을 때만 동작)
+      // 5초마다: 상대의 마지막 위치를 새로 받아오고, 설정한 거리 안으로 들어왔는지 계산합니다.
+      // (아이폰은 앱이 켜져 있을 때만 동작)
+      // 내 위치는 watchPosition 하나로만 받아옵니다. 여기서 getCurrentPosition 을 또 부르면
+      // iOS 에서 위치 권한 팝업이 계속 다시 뜨기 때문에 절대 넣지 않습니다.
       setInterval(() => {
         if (document.hidden) return;
-        if (geoSupported() && geoWatchId !== null && (!myPos || Date.now() - myPos.ts > 10000)) {
-          try {
-            navigator.geolocation.getCurrentPosition(handleGeoPosition, handleGeoError, {
-              enableHighAccuracy: true, maximumAge: 3000, timeout: 15000
-            });
-          } catch (_) {}
-        }
         loadLocations(false).then(() => {
           checkProximity();
           renderLocationTab(false);
@@ -4956,6 +4983,11 @@
         if (document.hidden) return;
         const locationTabOpen = !document.getElementById('tabLocation').classList.contains('hidden');
         if (myShareOn() || geoAutoActive() || locationTabOpen) {
+          // 돌아왔는데 감시가 끊겨(마지막 위치가 1분 이상) 있으면 한 번 다시 켭니다.
+          // 권한이 이미 허용된 경우에만 조용히 재시작해서 팝업이 반복되지 않게 합니다.
+          if (geoWatchId !== null && geoPermission === 'granted' && (!myPos || Date.now() - myPos.ts > 60000)) {
+            stopGeoWatch();
+          }
           startGeoWatch();
           loadLocations(true).then(() => {
             checkProximity();

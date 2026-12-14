@@ -4982,13 +4982,19 @@
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) return;
         const locationTabOpen = !document.getElementById('tabLocation').classList.contains('hidden');
-        if (myShareOn() || geoAutoActive() || locationTabOpen) {
-          // 돌아왔는데 감시가 끊겨(마지막 위치가 1분 이상) 있으면 한 번 다시 켭니다.
-          // 권한이 이미 허용된 경우에만 조용히 재시작해서 팝업이 반복되지 않게 합니다.
-          if (geoWatchId !== null && geoPermission === 'granted' && (!myPos || Date.now() - myPos.ts > 60000)) {
-            stopGeoWatch();
+        const sharingOn = myShareOn();
+        const autoOn = geoAutoActive();
+        if (sharingOn || autoOn || locationTabOpen) {
+          // 내 위치 감시는 이미 권한이 허용된 경우에만 다시 켭니다.
+          // 권한이 허용 전이거나 거부·오류 상태일 때 startGeoWatch()를 부르면
+          // 앱으로 돌아올 때마다 iOS 위치 권한 팝업이 반복되므로 부르지 않습니다.
+          if (geoPermission === 'granted' && (sharingOn || autoOn || locationTabOpen)) {
+            // 돌아왔는데 감시가 끊겨(마지막 위치가 1분 이상) 있으면 한 번 다시 켭니다.
+            if (geoWatchId !== null && (!myPos || Date.now() - myPos.ts > 60000)) {
+              stopGeoWatch();
+            }
+            startGeoWatch();
           }
-          startGeoWatch();
           loadLocations(true).then(() => {
             checkProximity();
             renderLocationTab(false);

@@ -1354,11 +1354,8 @@
           commentsReady = true; // 체험 모드에서는 기기 저장소에 같이 보관
         }
         normalizeMembers();
-        if (!geoAutoStarted && (myShareOn() || geoAutoActive())) {
-          // 위치 공유를 켜 둔 사람, 또는 장소별 자동 상태를 쓰는 사람은 앱을 열 때부터 내 위치를 갱신합니다.
-          geoAutoStarted = true;
-          startGeoWatch();
-        }
+        // 앱을 열 때는 위치를 요청하지 않습니다. (아이폰 위치 권한 팝업 방지)
+        // 내 위치는 '📍 위치' 탭을 직접 눌렀을 때만 켭니다. → setActiveTab('location')
         renderAll();
         // 처음 방문했거나 저장된 '나'가 없으면 누구인지 먼저 고르게 합니다.
         // (그냥 첫 번째 구성원으로 두면 배우자 이름으로 글이 올라갈 수 있음)
@@ -2804,7 +2801,6 @@
       let geoWatchId = null;
       let geoStartPending = false; // startGeoWatch 가 권한 상태를 확인하는 중인지
       let geoPermission = 'unknown'; // unknown | requesting | granted | denied | error | unsupported
-      let geoAutoStarted = false;
       let lastPush = { ts: 0, lat: null, lng: null };
       let locationsReady = false;
       let locTableMissing = false;
@@ -3795,8 +3791,8 @@
         return c;
       }
 
-      // 장소가 하나라도 등록돼 있고 자동 변경이 켜져 있을 때만 앱을 열자마자 GPS를 켭니다.
-      // (장소를 안 쓰는 사람에게 위치 권한 창이 뜨지 않도록)
+      // 장소별 자동 상태(지오펜스) 설정이 켜져 있는지 확인합니다.
+      // 앱을 열 때 GPS를 켜는 데는 더 이상 쓰지 않습니다 — 위치는 '📍 위치' 탭에서만 요청합니다.
       function geoAutoActive() {
         const me = getCurrentMember();
         if (!me) return false;
@@ -4990,17 +4986,16 @@
         const locationTabOpen = !document.getElementById('tabLocation').classList.contains('hidden');
         const sharingOn = myShareOn();
         const autoOn = geoAutoActive();
-        if (sharingOn || autoOn || locationTabOpen) {
-          // 내 위치 감시는 이미 권한이 허용된 경우에만 다시 켭니다.
-          // 권한이 허용 전이거나 거부·오류 상태일 때 startGeoWatch()를 부르면
-          // 앱으로 돌아올 때마다 iOS 위치 권한 팝업이 반복되므로 부르지 않습니다.
-          if (geoPermission === 'granted' && (sharingOn || autoOn || locationTabOpen)) {
-            // 돌아왔는데 감시가 끊겨(마지막 위치가 1분 이상) 있으면 한 번 다시 켭니다.
-            if (geoWatchId !== null && (!myPos || Date.now() - myPos.ts > 60000)) {
-              stopGeoWatch();
-            }
-            startGeoWatch();
+        // 내 위치 감시는 '📍 위치' 탭을 보고 있을 때만, 그리고 이미 권한이 허용된 경우에만 다시 켭니다.
+        // 다른 탭에서 앱으로 돌아올 때 startGeoWatch()를 부르면 iOS 위치 권한 팝업이 반복되므로 부르지 않습니다.
+        if (locationTabOpen && geoPermission === 'granted') {
+          // 돌아왔는데 감시가 끊겨(마지막 위치가 1분 이상) 있으면 한 번 다시 켭니다.
+          if (geoWatchId !== null && (!myPos || Date.now() - myPos.ts > 60000)) {
+            stopGeoWatch();
           }
+          startGeoWatch();
+        }
+        if (sharingOn || autoOn || locationTabOpen) {
           loadLocations(true).then(() => {
             checkProximity();
             renderLocationTab(false);

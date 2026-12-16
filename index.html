@@ -1194,19 +1194,9 @@
       const cfg = window.DANGUNE_CONFIG || {};
       const HAS_SUPABASE = Boolean(cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY);
 
+      // 상단 상태 버튼 목록. (2026-12-16: '💼 퇴근했어요'만 남김)
       const STATUS_OPTIONS = [
-        '🏠 집에 있어요',
-        '🍚 집밥 먹어요',
-        '🍽️ 밖에서 먹어요',
-        '🌙 늦게 들어가요',
-        '🚗 이동 중이에요',
-        '💻 일하고 있어요',
-        '💼 퇴근 중이에요',
-        '💼 퇴근했어요',
-        '🍻 술 한잔해요',
-        '📚 공부 중이에요',
-        '💪 운동 중이에요',
-        '🚿 씻는 중이에요'
+        '💼 퇴근했어요'
       ];
       const TAG_OPTIONS = ['💬 안부', '🍚 저녁', '🏠 귀가', '❤️ 응원'];
 
@@ -4142,7 +4132,7 @@
             o.textContent = opt;
             statusEl.appendChild(o);
           });
-          statusEl.value = '🏠 집에 있어요';
+          statusEl.value = STATUS_OPTIONS[0];
         }
         const leaveEl = document.getElementById('geoLeaveStatusSelect');
         if (leaveEl && !leaveEl.options.length) {
@@ -4165,6 +4155,22 @@
       let geoStatusTouched = false;   // '도착하면' select를 직접 바꿈
       let geoLeaveTouched = false;    // '멀어지면' select를 직접 바꿈
 
+      // 상태 목록이 줄어들어도 안전하게: 목록에 없는 값(예전 프리셋 값)은 무시하고
+      // 지금 쓸 수 있는 첫 상태로 맞춥니다. (빈 선택으로 남겨 오류가 나지 않게)
+      function setStatusSelectValue(el, value) {
+        if (!el) return;
+        const want = String(value || '');
+        let exists = false;
+        for (let i = 0; i < el.options.length; i += 1) {
+          if (el.options[i].value === want) { exists = true; break; }
+        }
+        if (exists) {
+          el.value = want;
+        } else if (el.options.length) {
+          el.value = el.options[0].value;
+        }
+      }
+
       function geoPresetForName(name) {
         if (name === '집') return { name: '집', status: '🏠 집에 있어요', leave: '' };
         if (name === '회사') return { name: '회사', status: '💻 일하고 있어요', leave: '💼 퇴근 중이에요' };
@@ -4179,8 +4185,8 @@
         const preset = geoPresetForName(kind === 'work' ? '회사' : '집');
         if (!preset) return;
         nameEl.value = preset.name;
-        statusEl.value = preset.status;
-        leaveEl.value = preset.leave;
+        setStatusSelectValue(statusEl, preset.status);
+        setStatusSelectValue(leaveEl, preset.leave);
         geoStatusTouched = false;
         geoLeaveTouched = false;
       }
@@ -4192,8 +4198,8 @@
         if (!nameEl || !statusEl || !leaveEl) return;
         const preset = geoPresetForName(String(nameEl.value || '').trim());
         if (!preset) return;
-        if (!geoStatusTouched) statusEl.value = preset.status;
-        if (!geoLeaveTouched) leaveEl.value = preset.leave;
+        if (!geoStatusTouched) setStatusSelectValue(statusEl, preset.status);
+        if (!geoLeaveTouched) setStatusSelectValue(leaveEl, preset.leave);
       }
 
       /* ---------- 🔔 근처 알림 ---------- */

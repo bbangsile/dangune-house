@@ -1194,9 +1194,20 @@
       const cfg = window.DANGUNE_CONFIG || {};
       const HAS_SUPABASE = Boolean(cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY);
 
-      // 상단 상태 버튼 목록. (2026-12-16: '💼 퇴근했어요'만 남김)
+      // 상단 상태 버튼 목록. (2026-12-20: 12종 전체 복구)
       const STATUS_OPTIONS = [
-        '💼 퇴근했어요'
+        '🏠 집에 있어요',
+        '🍚 집밥 먹어요',
+        '🍽️ 밖에서 먹어요',
+        '🌙 늦게 들어가요',
+        '🚗 이동 중이에요',
+        '💻 일하고 있어요',
+        '💼 퇴근 중이에요',
+        '💼 퇴근했어요',
+        '🍻 술 한잔해요',
+        '📚 공부 중이에요',
+        '💪 운동 중이에요',
+        '🚿 씻는 중이에요'
       ];
       const TAG_OPTIONS = ['💬 안부', '🍚 저녁', '🏠 귀가', '❤️ 응원'];
 
@@ -4164,7 +4175,7 @@
       let geoStatusTouched = false;   // '도착하면' select를 직접 바꿈
       let geoLeaveTouched = false;    // '멀어지면' select를 직접 바꿈
 
-      // 상태 목록이 줄어들어도 안전하게: 목록에 없는 값(예전 프리셋 값)은 무시하고
+      // 상태 목록에 없는 값(예전·임의 값)은 무시하고
       // 지금 쓸 수 있는 첫 상태로 맞춥니다. (빈 선택으로 남겨 오류가 나지 않게)
       function setStatusSelectValue(el, value) {
         if (!el) return;

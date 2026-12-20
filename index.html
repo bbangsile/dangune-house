@@ -1194,7 +1194,7 @@
       const cfg = window.DANGUNE_CONFIG || {};
       const HAS_SUPABASE = Boolean(cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY);
 
-      // 상단 상태 버튼 목록. (2026-12-20: 12종 전체 복구)
+      // 상단 상태 버튼 목록. (2026-12-21: '💼 퇴근 중이에요' 제거, 11종)
       const STATUS_OPTIONS = [
         '🏠 집에 있어요',
         '🍚 집밥 먹어요',
@@ -1202,7 +1202,6 @@
         '🌙 늦게 들어가요',
         '🚗 이동 중이에요',
         '💻 일하고 있어요',
-        '💼 퇴근 중이에요',
         '💼 퇴근했어요',
         '🍻 술 한잔해요',
         '📚 공부 중이에요',
@@ -3810,7 +3809,14 @@
         if (typeof c.moveOutside !== 'boolean') c.moveOutside = false;
         if (!Array.isArray(c.places)) c.places = [];
         // 예전에 저장한 장소에는 '멀어지면' 상태가 없습니다. 없으면 빈 값(안 바꿈)으로 맞춥니다.
-        c.places.forEach((p) => { if (p && typeof p.leaveStatus !== 'string') p.leaveStatus = ''; });
+        // 지금 상태 목록에 없는 값(예: 삭제한 '💼 퇴근 중이에요')은 자동 변경에 쓰이지 않게 비웁니다.
+        c.places.forEach((p) => {
+          if (!p) return;
+          if (typeof p.leaveStatus !== 'string') p.leaveStatus = '';
+          if (p.leaveStatus && STATUS_OPTIONS.indexOf(p.leaveStatus) < 0) p.leaveStatus = '';
+          if (typeof p.status !== 'string') p.status = '';
+          if (p.status && STATUS_OPTIONS.indexOf(p.status) < 0) p.status = '';
+        });
         if (c.lastPlaceId === undefined) c.lastPlaceId = null;
         return c;
       }
@@ -4193,7 +4199,7 @@
 
       function geoPresetForName(name) {
         if (name === '집') return { name: '집', status: '🏠 집에 있어요', leave: '' };
-        if (name === '회사') return { name: '회사', status: '💻 일하고 있어요', leave: '💼 퇴근 중이에요' };
+        if (name === '회사') return { name: '회사', status: '💻 일하고 있어요', leave: '' };
         return null;
       }
 

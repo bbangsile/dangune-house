@@ -443,7 +443,24 @@
       gap: 8px;
       margin-bottom: 10px;
     }
-    .cal-month { font-size: 17px; font-weight: 800; letter-spacing: -0.2px; }
+    /* 연도·월 선택 (가운데 월 표시 자리) */
+    .cal-picker { display: flex; align-items: center; gap: 4px; min-width: 0; }
+    .cal-pick-wrap { position: relative; display: inline-flex; align-items: center; min-width: 0; }
+    .cal-pick-wrap::after {
+      content: ''; position: absolute; right: 9px; top: 50%;
+      width: 6px; height: 6px; margin-top: -4px;
+      border-right: 2px solid var(--text-muted); border-bottom: 2px solid var(--text-muted);
+      border-radius: 1px; transform: rotate(45deg); pointer-events: none;
+    }
+    .cal-pick {
+      -webkit-appearance: none; appearance: none;
+      border: 1px solid var(--border); background: var(--surface-soft); color: var(--text);
+      border-radius: 10px; font-family: inherit; font-size: 16px; font-weight: 800;
+      letter-spacing: -0.2px; line-height: 1.2; padding: 6px 26px 6px 10px;
+      cursor: pointer; min-width: 0; text-overflow: ellipsis;
+    }
+    .cal-pick:focus { outline: none; border-color: var(--accent); background-color: var(--accent-soft); }
+    .cal-pick:active { background-color: var(--accent-soft); }
     .cal-nav { display: flex; align-items: center; gap: 6px; }
     .cal-nav-btn {
       width: 32px; height: 32px; border-radius: 10px;
@@ -651,6 +668,9 @@
       .cal-grid, .cal-weekdays { gap: 2px; }
       .cal-cell { gap: 2px; padding-top: 4px; }
       .cal-holiday { font-size: 8px; padding: 0 1px; }
+      .cal-head { gap: 4px; }
+      .cal-pick { padding: 6px 22px 6px 8px; }
+      .cal-pick-wrap::after { right: 7px; }
     }
 
     .panel { margin-bottom: 14px; border: 1.5px solid var(--accent); }
@@ -936,7 +956,14 @@
     <main id="tabCalendar" class="grid two-col hidden">
       <section class="card" aria-label="가족 월간 캘린더">
         <div class="cal-head">
-          <div class="cal-month" id="calMonthLabel">—</div>
+          <div class="cal-picker" role="group" aria-label="연도와 월 선택">
+            <span class="cal-pick-wrap">
+              <select id="calYearSelect" class="cal-pick cal-pick-year" aria-label="연도 선택"></select>
+            </span>
+            <span class="cal-pick-wrap">
+              <select id="calMonthSelect" class="cal-pick cal-pick-month" aria-label="월 선택"></select>
+            </span>
+          </div>
           <div class="cal-nav">
             <button type="button" class="cal-nav-btn" id="calPrevBtn" aria-label="이전 달">‹</button>
             <button type="button" class="cal-today-btn" id="calTodayBtn">오늘</button>
@@ -2390,9 +2417,84 @@
         });
       }
 
+      // 📅 연도(2020~2035)·월 선택 상자. 화살표로 범위 밖 연도까지 가면 그 연도를 목록에 더합니다.
+      const CAL_YEAR_MIN = 2020;
+      const CAL_YEAR_MAX = 2035;
+
+      function syncCalPickers() {
+        const yearSel = document.getElementById('calYearSelect');
+        const monthSel = document.getElementById('calMonthSelect');
+        if (!yearSel || !monthSel) return;
+
+        if (monthSel.dataset.ready !== '1') {
+          monthSel.textContent = '';
+          for (let m = 1; m <= 12; m++) {
+            const opt = document.createElement('option');
+            opt.value = String(m);
+            opt.textContent = m + '월';
+            monthSel.appendChild(opt);
+          }
+          monthSel.dataset.ready = '1';
+        }
+
+        if (yearSel.dataset.ready !== '1') {
+          yearSel.textContent = '';
+          for (let y = CAL_YEAR_MIN; y <= CAL_YEAR_MAX; y++) {
+            const opt = document.createElement('option');
+            opt.value = String(y);
+            opt.textContent = y + '년';
+            yearSel.appendChild(opt);
+          }
+          yearSel.dataset.min = String(CAL_YEAR_MIN);
+          yearSel.dataset.max = String(CAL_YEAR_MAX);
+          yearSel.dataset.ready = '1';
+        }
+
+        const yMin = Number(yearSel.dataset.min || CAL_YEAR_MIN);
+        const yMax = Number(yearSel.dataset.max || CAL_YEAR_MAX);
+        if (calYear < yMin) {
+          for (let y = yMin - 1; y >= calYear; y--) {
+            const opt = document.createElement('option');
+            opt.value = String(y);
+            opt.textContent = y + '년';
+            yearSel.insertBefore(opt, yearSel.firstChild);
+          }
+          yearSel.dataset.min = String(calYear);
+        } else if (calYear > yMax) {
+          for (let y = yMax + 1; y <= calYear; y++) {
+            const opt = document.createElement('option');
+            opt.value = String(y);
+            opt.textContent = y + '년';
+            yearSel.appendChild(opt);
+          }
+          yearSel.dataset.max = String(calYear);
+        }
+        yearSel.value = String(calYear);
+        monthSel.value = String(calMonth + 1);
+      }
+
+      function goToCalendarMonth(year, month) {
+        if (!Number.isInteger(year) || !Number.isInteger(month) || month < 0 || month > 11) return;
+        if (year === calYear && month === calMonth) return;
+        calYear = year;
+        calMonth = month;
+        // 선택 날짜가 새 달에 없으면: 오늘이 있는 달이면 오늘, 아니면 그 달 1일로 맞춥니다.
+        const sel = parseDateKey(selectedDateKey);
+        if (sel.getFullYear() !== calYear || sel.getMonth() !== calMonth) {
+          const now = new Date();
+          selectedDateKey = (now.getFullYear() === calYear && now.getMonth() === calMonth)
+            ? todayKey()
+            : toDateKey(new Date(calYear, calMonth, 1));
+        }
+        pendingEventDeleteId = null;
+        editingEventId = null;
+        editingSource = '';
+        editingDraft = null;
+        renderCalendarTab();
+      }
+
       function renderCalendar() {
-        document.getElementById('calMonthLabel').textContent =
-          calYear + '년 ' + (calMonth + 1) + '월';
+        syncCalPickers();
 
         const weekdaysEl = document.getElementById('calWeekdays');
         if (weekdaysEl.dataset.ready !== '1') {
@@ -3065,6 +3167,16 @@
         editingSource = '';
         editingDraft = null;
         renderCalendarTab();
+      });
+
+      document.getElementById('calYearSelect').addEventListener('change', (e) => {
+        const y = Number(e.currentTarget.value);
+        if (Number.isInteger(y)) goToCalendarMonth(y, calMonth);
+      });
+
+      document.getElementById('calMonthSelect').addEventListener('change', (e) => {
+        const m = Number(e.currentTarget.value) - 1;
+        if (Number.isInteger(m)) goToCalendarMonth(calYear, m);
       });
 
       document.getElementById('calTodayBtn').addEventListener('click', () => {

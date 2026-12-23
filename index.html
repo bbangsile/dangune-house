@@ -576,6 +576,72 @@
     .event-form-row .event-time-input { flex: 0 0 116px; }
     .event-form-row .event-who-select { flex: 1 1 auto; }
     .event-hint { font-size: 12px; color: var(--danger); line-height: 1.4; }
+
+    /* 📸 일정 사진 첨부·보기 */
+    .event-photo-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .event-photo-btn {
+      position: relative; display: inline-flex; align-items: center; justify-content: center;
+      padding: 9px 14px; border-radius: 12px; border: 1px solid var(--border);
+      background: var(--surface-soft); color: var(--text);
+      font-size: 16px; font-weight: 700; line-height: 1.2; cursor: pointer;
+      -webkit-user-select: none; user-select: none;
+    }
+    .event-photo-btn:active { background: var(--surface); }
+    .event-photo-input {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; opacity: 0;
+      font-size: 16px;
+    }
+    .event-photo-status { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+    .event-photo-preview {
+      position: relative; display: inline-block; align-self: flex-start;
+      width: 84px; height: 84px; border-radius: 14px; overflow: hidden;
+      border: 1px solid var(--border); background: var(--surface-soft);
+    }
+    .event-photo-preview img {
+      width: 100%; height: 100%; object-fit: cover; display: block;
+    }
+    .event-photo-remove {
+      position: absolute; top: 4px; right: 4px;
+      width: 28px; height: 28px; padding: 0; border: none; border-radius: 50%;
+      background: rgba(20, 16, 12, 0.72); color: #fff;
+      font-family: inherit; font-size: 18px; line-height: 1; font-weight: 700;
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+    }
+    .ev-photo-thumb-btn {
+      display: block; margin-top: 8px; padding: 0; border: none; background: transparent;
+      cursor: pointer; max-width: 100%; border-radius: 12px; overflow: hidden;
+    }
+    .ev-photo-thumb {
+      display: block; width: 132px; height: 96px; max-width: 100%;
+      object-fit: cover; border-radius: 12px; cursor: pointer;
+      border: 1px solid var(--border); background: var(--surface-soft);
+    }
+    .ev-edit-photo-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .ev-edit-photo-row .event-photo-preview { margin: 0; }
+    .photo-viewer {
+      position: fixed; inset: 0; z-index: 1250;
+      background: rgba(8, 8, 10, 0.94);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 12px;
+      padding: calc(env(safe-area-inset-top, 0px) + 56px) 14px calc(env(safe-area-inset-bottom, 0px) + 20px);
+    }
+    .photo-viewer-img {
+      max-width: 100%; max-height: 76vh; border-radius: 12px;
+      object-fit: contain; background: #111;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+    }
+    .photo-viewer-title {
+      max-width: 100%; color: #fff; font-size: 15px; font-weight: 700;
+      line-height: 1.45; text-align: center; word-break: break-word;
+    }
+    .photo-viewer-close {
+      position: absolute; top: calc(env(safe-area-inset-top, 0px) + 10px); right: 12px;
+      width: 44px; height: 44px; padding: 0; border: none; border-radius: 50%;
+      background: rgba(255, 255, 255, 0.18); color: #fff;
+      font-family: inherit; font-size: 26px; line-height: 1; font-weight: 700;
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+    }
     @media (max-width: 380px) {
       .event-form-row { flex-wrap: wrap; }
       .event-form-row .event-time-input { flex: 1 1 45%; }
@@ -897,6 +963,15 @@
               <select id="eventWho" class="input event-who-select" aria-label="누구 일정인지"></select>
               <button type="submit" class="primary-btn">추가</button>
             </div>
+            <div class="event-photo-row">
+              <label class="event-photo-btn" for="eventPhotoInput">📷 사진 첨부</label>
+              <input id="eventPhotoInput" class="event-photo-input" type="file" accept="image/*" aria-label="일정 사진 첨부" />
+              <span id="eventPhotoStatus" class="event-photo-status hidden" role="status" aria-live="polite"></span>
+            </div>
+            <div id="eventPhotoPreview" class="event-photo-preview hidden">
+              <img id="eventPhotoPreviewImg" alt="첨부한 사진 미리보기" />
+              <button type="button" id="eventPhotoRemoveBtn" class="event-photo-remove" aria-label="첨부한 사진 빼기">×</button>
+            </div>
             <div id="eventHint" class="event-hint hidden"></div>
           </form>
         </section>
@@ -1108,6 +1183,13 @@
     </div>
   </div>
 
+  <!-- 📸 일정 사진 크게 보기 -->
+  <div id="photoViewerModal" class="photo-viewer hidden" role="dialog" aria-modal="true" aria-labelledby="photoViewerTitle">
+    <button type="button" id="photoViewerClose" class="photo-viewer-close" aria-label="사진 닫기">×</button>
+    <img id="photoViewerImg" class="photo-viewer-img" alt="" />
+    <div id="photoViewerTitle" class="photo-viewer-title"></div>
+  </div>
+
   <!-- 🔔 근처 알림 배너 -->
   <div id="nearBanner" class="near-banner hidden" role="status" aria-live="polite">
     <span id="nearBannerText"></span>
@@ -1238,6 +1320,9 @@
       let editingEventId = null;
       let editingSource = ''; // 'day' | 'upcoming' — 같은 일정이 두 목록에 있을 때 폼은 누른 자리에만
       let editingDraft = null;
+      // 📸 사진 첨부 상태 (새 일정 폼에서 고른 사진의 JPEG data URL · 변환 중 여부)
+      let photoDataUrl = null;
+      let eventPhotoBusy = false;
 
       // 📅 캘린더 상태 (월은 0부터 시작)
       let calYear = new Date().getFullYear();
@@ -2105,6 +2190,108 @@
         }
       }
 
+      /* ---------- 📸 일정 사진 (리사이즈 · 미리보기 · 크게 보기) ---------- */
+
+      const EVENT_PHOTO_MAX_SIDE = 1080;
+      const EVENT_PHOTO_QUALITY = 0.78;
+
+      // 고른 사진을 긴 변 1080px 이하로 줄이고 JPEG(quality 0.78) data URL 로 바꿉니다.
+      function compressEventPhoto(file) {
+        return new Promise((resolve, reject) => {
+          if (!file || !/^image\//.test(String(file.type || ''))) {
+            reject(new Error('not_image'));
+            return;
+          }
+          const objectUrl = URL.createObjectURL(file);
+          const img = new Image();
+          img.onload = () => {
+            try {
+              const w = img.naturalWidth || img.width;
+              const h = img.naturalHeight || img.height;
+              if (!w || !h) throw new Error('empty_image');
+              const scale = Math.min(1, EVENT_PHOTO_MAX_SIDE / Math.max(w, h));
+              const cw = Math.max(1, Math.round(w * scale));
+              const ch = Math.max(1, Math.round(h * scale));
+              const canvas = document.createElement('canvas');
+              canvas.width = cw;
+              canvas.height = ch;
+              const ctx = canvas.getContext('2d');
+              if (!ctx) throw new Error('no_canvas');
+              // 투명한 PNG 도 JPEG 로 저장하면 검게 변하지 않게 흰 바탕을 먼저 칠합니다.
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, cw, ch);
+              ctx.drawImage(img, 0, 0, cw, ch);
+              const dataUrl = canvas.toDataURL('image/jpeg', EVENT_PHOTO_QUALITY);
+              if (!dataUrl || dataUrl.indexOf('data:image/jpeg') !== 0) throw new Error('encode_failed');
+              URL.revokeObjectURL(objectUrl);
+              resolve(dataUrl);
+            } catch (err) {
+              URL.revokeObjectURL(objectUrl);
+              reject(err);
+            }
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(objectUrl);
+            reject(new Error('load_failed'));
+          };
+          img.src = objectUrl;
+        });
+      }
+
+      // events-photo-setup.sql 미실행(photo_url 컬럼 없음) 같은 스키마 오류인지 봅니다.
+      function isPhotoSchemaError(err) {
+        if (!err) return false;
+        if (err.status === 400) return true;
+        return /photo_url|column|schema/i.test(String(err.body || ''));
+      }
+
+      function setEventPhotoStatus(text) {
+        const el = document.getElementById('eventPhotoStatus');
+        if (!el) return;
+        if (text) {
+          el.textContent = text;
+          el.classList.remove('hidden');
+        } else {
+          el.textContent = '';
+          el.classList.add('hidden');
+        }
+      }
+
+      function updateEventPhotoPreview() {
+        const box = document.getElementById('eventPhotoPreview');
+        const img = document.getElementById('eventPhotoPreviewImg');
+        if (!box || !img) return;
+        if (photoDataUrl) {
+          img.src = photoDataUrl;
+          box.classList.remove('hidden');
+        } else {
+          img.removeAttribute('src');
+          box.classList.add('hidden');
+        }
+      }
+
+      function openPhotoViewer(ev) {
+        if (!ev || !ev.photo_url) return;
+        const modal = document.getElementById('photoViewerModal');
+        const img = document.getElementById('photoViewerImg');
+        const titleEl = document.getElementById('photoViewerTitle');
+        if (!modal || !img || !titleEl) return;
+        img.src = ev.photo_url;
+        img.alt = (ev.title || '일정') + ' 사진';
+        titleEl.textContent = ev.title || '';
+        modal.classList.remove('hidden');
+      }
+
+      function closePhotoViewer() {
+        const modal = document.getElementById('photoViewerModal');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        const img = document.getElementById('photoViewerImg');
+        if (img) img.removeAttribute('src');
+        const titleEl = document.getElementById('photoViewerTitle');
+        if (titleEl) titleEl.textContent = '';
+      }
+
       // who 값은 보통 구성원 id('hyungoo'/'danjeong') 이지만, 예전에 이름('단덕후'/'현덕후:)')으로
       // 들어간 일정도 있어서 이름도 같은 사람으로 보고 색을 맞춥니다. 그 밖의 값은 '같이'로 봅니다.
       function whoKey(who) {
@@ -2321,6 +2508,27 @@
         body.appendChild(title);
         body.appendChild(meta);
 
+        if (ev.photo_url) {
+          const photoBtn = document.createElement('button');
+          photoBtn.type = 'button';
+          photoBtn.className = 'ev-photo-thumb-btn';
+          photoBtn.setAttribute('aria-label', '사진 크게 보기: ' + (ev.title || '일정'));
+
+          const photoImg = document.createElement('img');
+          photoImg.className = 'ev-photo-thumb';
+          photoImg.src = ev.photo_url;
+          photoImg.alt = (ev.title || '일정') + ' 사진';
+          photoImg.loading = 'lazy';
+          photoBtn.appendChild(photoImg);
+
+          photoBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openPhotoViewer(ev);
+          });
+
+          body.appendChild(photoBtn);
+        }
+
         const actions = document.createElement('div');
         actions.className = 'ev-actions';
 
@@ -2386,6 +2594,14 @@
         renderCalendarTab();
       }
 
+      // 수정 폼 안에서 사진만 바꾼 경우(추가·교체·삭제) 미리보기를 바로 다시 그립니다.
+      // 제목 등 다른 입력값은 editingDraft 로 보관해 두었다가 그대로 되살립니다.
+      function refreshEditForm() {
+        calStructureSignature = '';
+        calTabSignature = '';
+        renderCalendarTab();
+      }
+
       function setEditHint(el, text) {
         if (!el) return;
         if (text) {
@@ -2404,8 +2620,16 @@
           title: ev.title || '',
           event_date: ev.event_date || selectedDateKey,
           event_time: ev.event_time || '',
-          who: ev.who || '같이'
+          who: ev.who || '같이',
+          photo_url: ev.photo_url || '',
+          photoChanged: false
         };
+        // 수정 중인 사진(기존 사진 · 새로 고른 사진 · 삭제 후 빈 값)과 바뀌었는지 여부
+        let photoState = draft
+          ? (typeof draft.photo_url === 'string' ? draft.photo_url : (ev.photo_url || ''))
+          : (ev.photo_url || '');
+        let photoChanged = draft ? !!draft.photoChanged : false;
+        let photoBusy = false;
 
         const form = document.createElement('form');
         form.className = 'ev-item ev-edit ' + whoClass(cur.who);
@@ -2466,6 +2690,73 @@
         paintWhoSelect(whoSelect);
         form.appendChild(whoSelect);
 
+        // 📸 사진 미리보기 · 교체 · 삭제
+        const photoRow = document.createElement('div');
+        photoRow.className = 'ev-edit-photo-row';
+
+        const photoPreview = document.createElement('div');
+        photoPreview.className = 'event-photo-preview' + (photoState ? '' : ' hidden');
+        const photoPreviewImg = document.createElement('img');
+        photoPreviewImg.alt = '일정 사진 미리보기';
+        if (photoState) photoPreviewImg.src = photoState;
+        photoPreview.appendChild(photoPreviewImg);
+        if (photoState) {
+          const photoRemove = document.createElement('button');
+          photoRemove.type = 'button';
+          photoRemove.className = 'event-photo-remove';
+          photoRemove.textContent = '×';
+          photoRemove.setAttribute('aria-label', '일정 사진 삭제');
+          photoRemove.addEventListener('click', () => {
+            photoState = '';
+            photoChanged = true;
+            captureDraft();
+            refreshEditForm();
+          });
+          photoPreview.appendChild(photoRemove);
+        }
+        photoRow.appendChild(photoPreview);
+
+        const photoLabel = document.createElement('label');
+        photoLabel.className = 'event-photo-btn';
+        photoLabel.textContent = photoState ? '📷 사진 바꾸기' : '📷 사진 추가';
+        const photoInput = document.createElement('input');
+        photoInput.type = 'file';
+        photoInput.accept = 'image/*';
+        photoInput.className = 'event-photo-input';
+        photoInput.setAttribute('aria-label', photoState ? '일정 사진 바꾸기' : '일정 사진 추가');
+        photoLabel.appendChild(photoInput);
+        photoRow.appendChild(photoLabel);
+
+        const photoStatus = document.createElement('span');
+        photoStatus.className = 'event-photo-status hidden';
+        photoStatus.setAttribute('role', 'status');
+        photoRow.appendChild(photoStatus);
+
+        form.appendChild(photoRow);
+
+        photoInput.addEventListener('change', async () => {
+          const file = photoInput.files && photoInput.files[0];
+          if (!file) return;
+          photoBusy = true;
+          setEditHint(hint, '');
+          photoStatus.textContent = '사진 준비 중…';
+          photoStatus.classList.remove('hidden');
+          try {
+            const dataUrl = await compressEventPhoto(file);
+            photoState = dataUrl;
+            photoChanged = true;
+            captureDraft();
+            refreshEditForm();
+          } catch (err) {
+            photoStatus.textContent = '';
+            photoStatus.classList.add('hidden');
+            setEditHint(hint, '사진을 불러오지 못했어요. 다른 사진으로 다시 시도해 주세요.');
+          } finally {
+            photoBusy = false;
+            photoInput.value = '';
+          }
+        });
+
         // 대상을 바꾸면 폼 왼쪽 색띠와 select 색도 바로 따라갑니다.
         whoSelect.addEventListener('change', () => {
           form.className = 'ev-item ev-edit ' + whoClass(whoSelect.value);
@@ -2501,7 +2792,9 @@
             title: titleInput.value,
             event_date: dateInput.value || ev.event_date || selectedDateKey,
             event_time: timeInput.value || '',
-            who: whoSelect.value || '같이'
+            who: whoSelect.value || '같이',
+            photo_url: photoState,
+            photoChanged: photoChanged
           };
         };
         [titleInput, dateInput, timeInput, whoSelect].forEach((el) => {
@@ -2511,6 +2804,10 @@
 
         form.addEventListener('submit', (e) => {
           e.preventDefault();
+          if (photoBusy) {
+            setEditHint(hint, '사진을 준비하는 중이에요. 잠시 후 다시 눌러 주세요.');
+            return;
+          }
           captureDraft();
           const title = titleInput.value.trim();
           if (!title) {
@@ -2528,7 +2825,9 @@
             title,
             event_date: dateInput.value,
             event_time: timeInput.value || '',
-            who: whoSelect.value || '같이'
+            who: whoSelect.value || '같이',
+            photo_url: photoState,
+            photoChanged: photoChanged
           });
         });
 
@@ -2543,7 +2842,8 @@
           title: target.title,
           event_date: target.event_date,
           event_time: target.event_time,
-          who: target.who
+          who: target.who,
+          photo_url: target.photo_url
         };
         const patch = {
           title: values.title,
@@ -2551,6 +2851,12 @@
           event_time: values.event_time || '',
           who: values.who || '같이'
         };
+        // 사진을 바꾸거나 지운 경우에만 photo_url 을 보냅니다.
+        // (사진이 원래 없던 일정 수정은 SQL 미실행이어도 그대로 동작)
+        const photoTouched = !!values.photoChanged;
+        if (photoTouched) {
+          patch.photo_url = values.photo_url || null;
+        }
 
         const prevSelected = selectedDateKey;
         const prevYear = calYear;
@@ -2590,9 +2896,21 @@
             // 입력하던 값은 남겨 두어 바로 다시 저장할 수 있게 합니다.
             editingEventId = ev.id;
             editingSource = prevSource;
-            editingDraft = { id: ev.id, title: patch.title, event_date: patch.event_date, event_time: patch.event_time, who: patch.who };
+            editingDraft = {
+              id: ev.id,
+              title: patch.title,
+              event_date: patch.event_date,
+              event_time: patch.event_time,
+              who: patch.who,
+              photo_url: values.photo_url || '',
+              photoChanged: photoTouched
+            };
             renderCalendarTab();
-            setEventHint('일정을 수정하지 못했어요. 잠시 후 다시 시도해 주세요.');
+            if (photoTouched && isPhotoSchemaError(err)) {
+              setEventHint('사진이 포함된 일정은 수정하지 못했어요. Supabase SQL Editor에서 events-photo-setup.sql을 실행해 주세요.');
+            } else {
+              setEventHint('일정을 수정하지 못했어요. 잠시 후 다시 시도해 주세요.');
+            }
           }
         } else {
           saveLocal();
@@ -2655,6 +2973,14 @@
       let calTabSignature = '';
       let calStructureSignature = '';
 
+      // 6초마다 비교하는 일정 서명에 사진 전체(data URL)를 넣으면 무거워지므로,
+      // 길이와 끝부분만 작은 지문으로 씁니다.
+      function photoSig(url) {
+        const s = String(url || '');
+        if (!s) return '';
+        return s.length + ':' + s.slice(-20);
+      }
+
       function renderCalendarTab() {
         if (!document.getElementById('calGrid')) return;
         renderWhoOptions();
@@ -2663,7 +2989,7 @@
         // 보이는 내용이 실제로 바뀌었을 때만 다시 그립니다.
         const structureSig = [calYear, calMonth, selectedDateKey, todayKey(), whoOptionsSignature, pendingEventDeleteId, editingEventId, editingSource].join('#');
         const eventSig = state.events
-          .map((ev) => [ev.id, ev.event_date, ev.event_time, ev.title, ev.who, ev.author_name].join('~'))
+          .map((ev) => [ev.id, ev.event_date, ev.event_time, ev.title, ev.who, ev.author_name, photoSig(ev.photo_url)].join('~'))
           .sort()
           .join('|');
         const sig = structureSig + '#' + eventSig;
@@ -2758,8 +3084,41 @@
         paintWhoSelect(e.target);
       });
 
+      // 📸 등록 폼: 사진을 고르면 줄이고(긴 변 1080px · JPEG 0.78) 미리보기를 보여줍니다.
+      document.getElementById('eventPhotoInput').addEventListener('change', async (e) => {
+        const input = e.currentTarget;
+        const file = input.files && input.files[0];
+        if (!file) return;
+        eventPhotoBusy = true;
+        setEventHint('');
+        setEventPhotoStatus('사진 준비 중…');
+        try {
+          photoDataUrl = await compressEventPhoto(file);
+          updateEventPhotoPreview();
+        } catch (err) {
+          photoDataUrl = null;
+          updateEventPhotoPreview();
+          setEventHint('사진을 불러오지 못했어요. 다른 사진으로 다시 시도해 주세요.');
+        } finally {
+          eventPhotoBusy = false;
+          setEventPhotoStatus('');
+          input.value = '';
+        }
+      });
+
+      document.getElementById('eventPhotoRemoveBtn').addEventListener('click', () => {
+        photoDataUrl = null;
+        updateEventPhotoPreview();
+        setEventPhotoStatus('');
+        setEventHint('');
+      });
+
       document.getElementById('eventForm').addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (eventPhotoBusy) {
+          setEventHint('사진을 준비하는 중이에요. 잠시 후 다시 눌러 주세요.');
+          return;
+        }
         const titleInput = document.getElementById('eventTitle');
         const timeInput = document.getElementById('eventTime');
         const whoSelect = document.getElementById('eventWho');
@@ -2776,10 +3135,17 @@
           author_name: me.name,
           created_at: new Date().toISOString()
         };
+        // 고른 사진이 있을 때만 photo_url 을 넣습니다.
+        // (SQL 미실행 상태에서도 사진 없는 일반 일정 등록은 그대로 동작)
+        const photoToSend = photoDataUrl;
+        const sentPhoto = Boolean(photoToSend);
+        if (sentPhoto) ev.photo_url = photoToSend;
 
         state.events.push(ev);
         titleInput.value = '';
         timeInput.value = '';
+        photoDataUrl = null;
+        updateEventPhotoPreview();
         setEventHint('');
         renderCalendarTab();
 
@@ -2791,8 +3157,17 @@
           } catch (err) {
             console.error(err);
             state.events = state.events.filter((x) => x.id !== ev.id);
+            if (sentPhoto) {
+              // 다시 눌러 바로 재시도할 수 있게 고른 사진을 되살려 둡니다.
+              photoDataUrl = photoToSend;
+              updateEventPhotoPreview();
+            }
             renderCalendarTab();
-            setEventHint('일정을 저장하지 못했어요. Supabase SQL Editor에서 family_events 생성 SQL을 먼저 실행해 주세요.');
+            if (sentPhoto && isPhotoSchemaError(err)) {
+              setEventHint('사진이 포함된 일정은 저장하지 못했어요. Supabase SQL Editor에서 events-photo-setup.sql을 실행해 주세요.');
+            } else {
+              setEventHint('일정을 저장하지 못했어요. Supabase SQL Editor에서 family_events 생성 SQL을 먼저 실행해 주세요.');
+            }
           }
         } else {
           saveLocal();
@@ -4783,6 +5158,16 @@
       document.getElementById('callCancelBtn').addEventListener('click', closeCallModal);
       document.getElementById('callModal').addEventListener('click', (e) => {
         if (e.target && e.target.id === 'callModal') closeCallModal();
+      });
+      // 📸 사진 크게 보기: 닫기 버튼 · 배경 탭 · Esc 로 닫습니다.
+      document.getElementById('photoViewerClose').addEventListener('click', closePhotoViewer);
+      document.getElementById('photoViewerModal').addEventListener('click', (e) => {
+        if (e.target && e.target.id === 'photoViewerModal') closePhotoViewer();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        const modal = document.getElementById('photoViewerModal');
+        if (modal && !modal.classList.contains('hidden')) closePhotoViewer();
       });
       document.getElementById('callConfirmBtn').addEventListener('click', () => {
         const number = pendingCallNumber;

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=390, initial-scale=1">
+<title>v35 geo mock 390x844</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #333; }
+  iframe#app { width: 390px; height: 844px; border: 0; display: block; background: #fff; }
+</style>
+</head>
+<body>
+<iframe id="app" title="v35 자동 위치 확인 검증 390x844" src="about:blank"></iframe>
+<script>
+  (function () {
+    var p = new URLSearchParams(location.search);
+    var src = p.get('src') || 'geo-autotest.html?perm=granted&share=1&place=1';
+    document.getElementById('app').src = src;
+    window.__frameInfo = function () {
+      var w = document.getElementById('app').contentWindow;
+      return { src: src, summary: (w && w.__summary) ? w.__summary() : null };
+    };
+  })();
+</script>
+</body>
+</html>

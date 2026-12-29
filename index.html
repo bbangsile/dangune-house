@@ -1476,8 +1476,8 @@
           commentsReady = true; // 체험 모드에서는 기기 저장소에 같이 보관
         }
         normalizeMembers();
-        // 앱을 열 때는 위치를 요청하지 않습니다. (아이폰 위치 권한 팝업 방지)
-        // 내 위치는 '📍 위치' 탭을 직접 눌렀을 때만 켭니다. → setActiveTab('location')
+        // 앱을 열 때는 위치 권한을 새로 묻지 않습니다. (아이폰 위치 권한 팝업 방지)
+        // 이미 허용된 권한이면 autoGeoCheck() 가 조용히 한 번 확인하고, 새 요청은 '📍 위치' 탭에서만 합니다.
         renderAll();
         // 처음 방문했거나 저장된 '나'가 없으면 누구인지 먼저 고르게 합니다.
         // (그냥 첫 번째 구성원으로 두면 배우자 이름으로 글이 올라갈 수 있음)
@@ -3298,6 +3298,9 @@
       let geoWatchId = null;
       let geoStartPending = false; // startGeoWatch 가 권한 상태를 확인하는 중인지
       let geoPermission = 'unknown'; // unknown | requesting | granted | denied | error | unsupported
+      let lastAutoGeoCheckAt = 0;   // 앱 로드/복귀 시 자동 위치 확인을 마지막으로 시도한 시각
+      const GEO_AUTO_MIN_GAP_MS = 15 * 1000;   // 자동 위치 확인 사이 최소 간격 (중복 호출 방지)
+      const GEO_EVER_GRANTED_KEY = 'dangu_geo_ever_granted';
       let lastPush = { ts: 0, lat: null, lng: null };
       let locationsReady = false;
       let locTableMissing = false;
@@ -4003,6 +4006,54 @@
         }
       }
 
+      // Permissions API 가 없는 브라우저(iOS Safari 등)에서 "예전에 위치 허용이 확인된 적이 있는지"를 기억합니다.
+      // handleGeoPosition 성공 시 켜고, 권한 거부(PERMISSION_DENIED) 시 끕니다.
+      function geoEverGranted() {
+        try { return localStorage.getItem(GEO_EVER_GRANTED_KEY) === '1'; } catch (_) { return false; }
+      }
+
+      function setGeoEverGranted(on) {
+        try {
+          if (on) localStorage.setItem(GEO_EVER_GRANTED_KEY, '1');
+          else localStorage.removeItem(GEO_EVER_GRANTED_KEY);
+        } catch (_) {}
+      }
+
+      // 앱을 열거나 백그라운드에서 돌아왔을 때, '📍 위치' 탭을 열지 않아도
+      // 이미 허용된 권한일 때만 조용히 한 번 현재 위치를 받아 자동 상태를 갱신합니다.
+      // · prompt/denied 상태에서는 부르지 않아 iOS 위치 권한 팝업이 반복되지 않게 합니다.
+      // · 권한 상태를 알 수 없으면(Permissions API 없음) 예전에 허용이 확인된 적이 있을 때만 부릅니다.
+      function autoGeoCheck() {
+        if (document.hidden) return;
+        if (!geoSupported()) return;
+        if (!geoAutoActive() && !myShareOn()) return;
+        if (geoWatchId !== null || geoStartPending) return;   // 이미 감시 중이거나 시작하는 중
+        const now = Date.now();
+        if (now - lastAutoGeoCheckAt < GEO_AUTO_MIN_GAP_MS) return;
+        lastAutoGeoCheckAt = now;
+        queryGeoPermission().then((st) => {
+          if (document.hidden) return;
+          if (st) {
+            if (st.state !== 'granted') {
+              if (st.state === 'denied') {
+                geoPermission = 'denied';
+                setGeoEverGranted(false);
+                renderLocationTab(true);
+              }
+              return;   // prompt: 아직 허용 전이므로 팝업이 뜨지 않게 부르지 않습니다.
+            }
+          } else if (!geoEverGranted()) {
+            return;     // 한 번도 허용이 확인된 적 없는 기기에서는 자동으로 묻지 않습니다.
+          }
+          if (geoWatchId !== null) return;
+          try {
+            navigator.geolocation.getCurrentPosition(handleGeoPosition, handleGeoError, {
+              enableHighAccuracy: true, maximumAge: 15000, timeout: 15000
+            });
+          } catch (_) {}
+        });
+      }
+
       function startGeoWatch() {
         if (!geoSupported()) {
           geoPermission = 'unsupported';
@@ -4022,6 +4073,7 @@
           geoStartPending = false;
           if (st && st.state === 'denied') {
             geoPermission = 'denied';
+            setGeoEverGranted(false);
             if (geoWatchId !== null) stopGeoWatch();
             renderLocationTab(true);
             return;
@@ -4071,6 +4123,7 @@
       function handleGeoPosition(pos) {
         if (!pos || !pos.coords) return;
         geoPermission = 'granted';
+        setGeoEverGranted(true);
         myPos = {
           lat: pos.coords.latitude,
           lng: pos.coords.longitude,
@@ -4091,6 +4144,7 @@
         if (err && err.code === 1) {
           // 사용자가 권한을 거부했습니다. 감시를 확실히 끄고, 직접 재시도하기 전까지는 다시 요청하지 않습니다.
           geoPermission = 'denied';
+          setGeoEverGranted(false);
           stopGeoWatch();
         } else {
           geoPermission = 'error';
@@ -4309,7 +4363,8 @@
       }
 
       // 장소별 자동 상태(지오펜스) 설정이 켜져 있는지 확인합니다.
-      // 앱을 열 때 GPS를 켜는 데는 더 이상 쓰지 않습니다 — 위치는 '📍 위치' 탭에서만 요청합니다.
+      // 앱 로드/복귀 시 autoGeoCheck() 가 이미 허용된 권한일 때만 위치를 한 번 확인하는 데 씁니다.
+      // (권한이 prompt/denied 면 요청하지 않고, '📍 위치' 탭을 눌렀을 때만 요청합니다.)
       function geoAutoActive() {
         const me = getCurrentMember();
         if (!me) return false;
@@ -5521,6 +5576,10 @@
             stopGeoWatch();
           }
           startGeoWatch();
+        } else {
+          // 위치 탭을 안 보고 있어도, 이미 허용된 권한이면 현재 위치를 한 번 받아 자동 상태를 갱신합니다.
+          // (감시가 이미 도는 중이면 autoGeoCheck 안에서 건너뜁니다)
+          autoGeoCheck();
         }
         if (sharingOn || autoOn || locationTabOpen) {
           loadLocations(true).then(() => {
@@ -5532,7 +5591,11 @@
 
       loadAllData()
         .catch(() => {})
-        .then(() => { syncPushSubscription(); });
+        .then(() => {
+          syncPushSubscription();
+          // 앱을 열 때 '📍 위치' 탭을 누르지 않아도, 이미 허용된 권한이면 위치를 한 번 확인합니다.
+          autoGeoCheck();
+        });
       if (HAS_SUPABASE) {
         setInterval(loadAllData, 6000);
       }
